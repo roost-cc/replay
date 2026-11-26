@@ -187,8 +187,9 @@ reader can do the chapter again.
 1. An entry ends with a `result:` turn. The turn holds the object to return, rendered as above.
 2. With `--schema <file>`, `replay` checks the result with `ajv` before it writes anything. It
    uses the JSON Schema draft that the schema's `$schema` names: 2020-12, 2019-09, draft-07,
-   draft-06 or draft-04, and draft-07 when `$schema` names none of them. A `--schema` file that cannot be read or compiled exits `2`
-   before any entry is picked.
+   draft-06 or draft-04, with `http` or `https` and with or without the final `#`. A schema
+   with no `$schema` uses draft-07. A `--schema` file that cannot be read or compiled, or whose
+   `$schema` names another draft or another id, exits `2` before any entry is picked.
 3. A valid result is written as one line of JSON to `--result <file>`, or to stdout when there
    is no `--result`, and `replay` exits `0`. `replay` writes the file to a temporary name and
    then renames it, so a reader never sees half a result.

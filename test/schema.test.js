@@ -103,21 +103,60 @@ const DRAFTS = {
   'no $schema': [undefined, { if: { const: 5 }, then: false }],
 };
 
+/**
+ * Run replay on a result `{ n: <value> }` with `schema` as its `--schema` file.
+ *
+ * @param {object} schema
+ * @param {number} value
+ */
+function replayWithSchema(schema, value) {
+  const dir = tempDir();
+  writeFileSync(join(dir, 'result.schema.json'), JSON.stringify(schema));
+  const script = writeScript(`entries:\n  - match: x\n    turns: [{ result: { n: ${value} } }]\n`);
+  return replay(['--script', script, '--schema', join(dir, 'result.schema.json')], {
+    env: { REPLAY_STATE: tempDir() },
+    input: 'x',
+  });
+}
+
 for (const [name, [$schema, n]] of Object.entries(DRAFTS)) {
   test(`result-schema-uses-declared-draft-04-and-06: ${name}`, () => {
     const schema = { $schema, type: 'object', properties: { n: { type: 'number', ...n } } };
-    const dir = tempDir();
-    writeFileSync(join(dir, 'result.schema.json'), JSON.stringify(schema));
     for (const [value, status] of [
       [4, 0],
       [5, 1],
     ]) {
-      const script = writeScript(`entries:\n  - match: x\n    turns: [{ result: { n: ${value} } }]\n`);
-      const done = replay(['--script', script, '--schema', join(dir, 'result.schema.json')], {
-        env: { REPLAY_STATE: tempDir() },
-        input: 'x',
-      });
+      const done = replayWithSchema(schema, value);
       assert.equal(done.status, status, `n: ${value}\n${done.stderr}`);
     }
+  });
+}
+
+for (const [name, [$schema, n]] of Object.entries(DRAFTS)) {
+  if ($schema === undefined) continue;
+  const path = $schema.replace(/^https?:\/\/json-schema\.org\//, '').replace(/#$/, '');
+  for (const variant of ['http', 'https'].flatMap((scheme) => [
+    `${scheme}://json-schema.org/${path}`,
+    `${scheme}://json-schema.org/${path}#`,
+  ])) {
+    test(`result-schema-declared-draft-id-variants: ${name} ${variant}`, () => {
+      const schema = { $schema: variant, type: 'object', properties: { n: { type: 'number', ...n } } };
+      assert.equal(replayWithSchema(schema, 4).status, 0);
+      assert.equal(replayWithSchema(schema, 5).status, 1);
+    });
+  }
+}
+
+for (const $schema of [
+  'http://json-schema.org/draft-03/schema#',
+  'http://example.com/my-schema',
+  'https://json-schema.org/draft-07/schema/extra',
+  7,
+]) {
+  test(`result-schema-declared-draft-id-variants: another id exits 2: ${$schema}`, () => {
+    const done = replayWithSchema({ $schema, type: 'object' }, 4);
+    assert.equal(done.status, 2, done.stderr);
+    assert.match(done.stderr, /names no draft that replay knows/);
+    assert.doesNotMatch(done.stderr, /\n\s+at /);
   });
 }
