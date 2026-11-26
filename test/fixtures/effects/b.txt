@@ -1,0 +1,1 @@
+An asset is copied as it is: {{id}} & {{script_dir}} stay as they are.

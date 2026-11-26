@@ -1,0 +1,22 @@
+# The script of test/headless-effects.test.js: one entry per case.
+entries:
+  - match: 'implement (?<id>S-\d+)'
+    turns:
+      - write: { path: src/deep/a.js, content: "export const a = '{{id}}';\n" }
+      - write: { path: src/b.txt, from: b.txt }
+      - run: [git, add, .]
+      - run: [git, commit, -q, -m, 'feat: a ({{id}})']
+      - result: { outcome: success, id: '{{id}}' }
+  - match: '^home$'
+    turns:
+      - run: [node, -e, 'require("node:fs").writeFileSync("arg.txt", process.argv.at(-1))', '$HOME']
+      - result: { outcome: success }
+  - match: '^pipe$'
+    turns:
+      - run: [sh, -c, 'printf "b\na\n" | sort > sorted.txt']
+      - result: { outcome: success }
+  - match: '^patch$'
+    turns:
+      - run: [patch, -s, -p1, -i, '{{script_dir}}/fix.patch']
+      - run: [git, commit, -q, -am, 'fix: greeting']
+      - result: { outcome: success }

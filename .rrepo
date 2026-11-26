@@ -1,5 +1,6 @@
 {
   "instance": "roost-gh",
-  "profile": "internal",
-  "overrides": {}
+  "profile": "public-tool",
+  "overrides": {},
+  "test_command": "bash -c 'npm ci && npm test'"
 }
