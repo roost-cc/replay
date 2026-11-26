@@ -85,19 +85,12 @@ repos:
         exclude: ^\.rrepo-shared/
         stages: [commit-msg]
 
-  # ── Local CI gate (pre-push) ──
+  # ── Native test gate (pre-push) ──
   - repo: local
     hooks:
-      - id: rrepo-check
-        name: rrepo check (repo standard)
-        entry: bash -c 'exec "${ROOST_DIR:?ROOST_DIR must be set for the rrepo check — export ROOST_DIR=/path/to/roost}/tools/bin/rrepo" check --allow-behind .'
-        language: system
-        stages: [pre-push]
-        always_run: true
-        pass_filenames: false
-      - id: ci-gate
-        name: ci gate (local pre-push gate)
-        entry: bash -c 'exec "${ROOST_DIR:?ROOST_DIR must be set for the pre-push CI gate — export ROOST_DIR=/path/to/roost}/ci-cd/bin/ci" gate --target local --platform linux/amd64'
+      - id: test-gate
+        name: test gate (local pre-push gate)
+        entry: sh -c 'vars=$(git rev-parse --local-env-vars) || exit; unset $vars; exec "$@"' test-gate bash -c 'npm ci && npm test'
         language: system
         stages: [pre-push]
         always_run: true

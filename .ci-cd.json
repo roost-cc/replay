@@ -1,7 +1,0 @@
-{
-  "version": 1,
-  "project": { "name": "replay" },
-  "targets": { "local": {} },
-  "platforms": ["linux/amd64"],
-  "vulns": {}
-}
