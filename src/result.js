@@ -1,7 +1,8 @@
 // The result (F-147 D6): check it against the caller's `--schema`, then write it as JSON to
 // `--result <file>` or to stdout.
 
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { replaceFile } from './files.js';
 import { compile } from './schema.js';
 import { SessionError } from './session.js';
 
@@ -34,8 +35,5 @@ export function writeResult(result, { check, file, stdout }) {
     stdout.write(json);
     return;
   }
-  // Write a temporary file beside the result, then rename it, so a reader never sees half of it.
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, json);
-  renameSync(temporary, file);
+  replaceFile(file, json);
 }

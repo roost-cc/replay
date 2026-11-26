@@ -13,11 +13,16 @@ export class SessionError extends Error {}
  * @property {NodeJS.WritableStream} say where `say` prints: stderr when headless
  * @property {string} cwd the working directory that the effects use
  * @property {NodeJS.ProcessEnv} env the environment that `run` passes to its command
+ * @property {import('./state.js').SessionRecord} [record] the session's record (D8), when the
+ *   session has an id: the runner skips its finished turns and adds each turn it finishes
+ * @property {(record: import('./state.js').SessionRecord) => void} [save] replace the stored
+ *   record whole; the runner calls it after each turn
  */
 
 /**
  * @typedef {object} Outcome what a turn that ends the session returns
  * @property {object} [result] the result of a `result` turn
+ * @property {number} [exit] the code of an `exit` turn
  */
 
 /**
@@ -37,27 +42,51 @@ const TURNS = {
   run(argv, ctx, turn) {
     effects.run(argv, turn.expect ?? 0, ctx);
   },
+  exit(code) {
+    return { exit: code };
+  },
   result(result) {
     return { result };
   },
 };
 
 /**
- * Run turns in order until one ends the session.
+ * Run turns in order until one ends the session. With a session record, skip each turn that it
+ * names as finished, and record each turn as finished once it completes, so that a resume
+ * carries out no effect twice and a turn that was cut off runs again.
  *
  * @param {object[]} turns
  * @param {Context} ctx
+ * @param {string} [at] the path of the turns' `ask` branch (`<ask path>/<answer>`), or '' for
+ *   the entry's own turns (D8, point 2)
  * @returns {Promise<Outcome>} the outcome of the turn that ended the session, or `{}` when the
  *   turns ran out
  * @throws {SessionError}
  */
-export async function runTurns(turns, ctx) {
-  for (const turn of turns) {
+export async function runTurns(turns, ctx, at = '') {
+  for (const [index, turn] of turns.entries()) {
+    const path = at === '' ? `${index}` : `${at}/${index}`;
+    if (ctx.record?.done.includes(path)) continue;
     const kind = Object.keys(turn).find((key) => key !== 'expect');
     const handler = TURNS[kind];
     if (handler === undefined) throw new SessionError(`'${kind}' turns are not built yet`);
     const outcome = await handler(render(turn[kind], ctx.vars), ctx, turn);
+    finish(ctx, path, outcome);
     if (outcome) return outcome;
   }
   return {};
+}
+
+/**
+ * Record a turn as finished, with the result it gave, when the session has a record.
+ *
+ * @param {Context} ctx
+ * @param {string} path
+ * @param {Outcome | void} outcome
+ */
+function finish(ctx, path, outcome) {
+  if (ctx.record === undefined) return;
+  ctx.record.done.push(path);
+  if (outcome?.result !== undefined) ctx.record.result = outcome.result;
+  ctx.save(ctx.record);
 }

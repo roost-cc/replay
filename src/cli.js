@@ -34,6 +34,9 @@ const OPTIONS = {
   reset: SCRIPT_OPTION,
 };
 
+/** A session id: a letter or digit, then letters, digits, '.', '_' and '-' (a UUID fits). */
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 /** A bad command line: exit 2 with the usage. */
 class UsageError extends Error {}
 
@@ -85,6 +88,8 @@ export async function main(args, io) {
 
 /**
  * A headless session: read the prompt, pick the entry, run its turns, and write the result.
+ * With `--session-id`, record the session after each turn; with `--resume`, continue a recorded
+ * session after its last finished turn, in place of matching the prompt (D8).
  *
  * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state
@@ -94,9 +99,7 @@ export async function main(args, io) {
  * @throws {UsageError | SessionError}
  */
 async function run(script, state, values, io) {
-  for (const option of ['session-id', 'resume', 'interactive']) {
-    if (values[option] !== undefined) throw new SessionError(`--${option} is not built yet`);
-  }
+  if (values.interactive !== undefined) throw new SessionError('--interactive is not built yet');
   // Check the schema file before a use is claimed or a turn runs.
   let check;
   if (values.schema !== undefined) {
@@ -106,18 +109,61 @@ async function run(script, state, values, io) {
       throw new UsageError(`--schema ${values.schema}: ${error.message}`);
     }
   }
-  const prompt = await text(io.stdin);
-  const { index, groups } = pickEntry(script, prompt, state);
-  const vars = { ...groups, script_dir: script.script_dir };
-  const { result } = await runTurns(script.entries[index].turns, {
-    vars,
-    say: io.stderr,
-    cwd: process.cwd(),
-    env: io.env,
-  });
-  if (result === undefined) throw new SessionError(`entry ${index} ended with no result`);
-  writeResult(result, { check, file: values.result, stdout: io.stdout });
+  const id = values.resume ?? values['session-id'];
+  /** @param {import('./state.js').SessionRecord} changed */
+  const save = (changed) => {
+    // Without --session-id the record lives only in memory, and the session cannot be resumed.
+    if (id !== undefined) state.writeSession(id, changed);
+  };
+  let record;
+  if (values.resume !== undefined) {
+    record = resumed(state, values.resume);
+  } else {
+    record = await started(script, state, io);
+    save(record); // before the first turn, so that a session cut off in it can be resumed
+  }
+  if (record.result === undefined) {
+    const { exit } = await runTurns(script.entries[record.entry].turns, {
+      vars: { ...record.vars, script_dir: script.script_dir },
+      say: io.stderr,
+      cwd: process.cwd(),
+      env: io.env,
+      record,
+      save,
+    });
+    if (exit !== undefined) return exit;
+  }
+  if (record.result === undefined) throw new SessionError(`entry ${record.entry} ended with no result`);
+  writeResult(record.result, { check, file: values.result, stdout: io.stdout });
   return EXIT.ok;
+}
+
+/**
+ * A new session: read the prompt and pick the entry that answers it.
+ *
+ * @param {import('./script.js').Script} script
+ * @param {import('./state.js').ScriptState} state
+ * @param {Io} io
+ * @returns {Promise<import('./state.js').SessionRecord>}
+ * @throws {SessionError} when no entry matches
+ */
+async function started(script, state, io) {
+  const { index, groups } = pickEntry(script, await text(io.stdin), state);
+  return { entry: index, vars: groups, done: [], answers: {} };
+}
+
+/**
+ * A resumed session: its record. The prompt on stdin is not read.
+ *
+ * @param {import('./state.js').ScriptState} state
+ * @param {string} id
+ * @returns {import('./state.js').SessionRecord}
+ * @throws {SessionError} when no session has that id
+ */
+function resumed(state, id) {
+  const record = state.readSession(id);
+  if (record === null) throw new SessionError(`no session with the id ${id}`);
+  return record;
 }
 
 /**
@@ -136,6 +182,11 @@ function parse(args) {
   }
   if (parsed.values['session-id'] !== undefined && parsed.values.resume !== undefined) {
     throw new UsageError('--session-id and --resume are exclusive');
+  }
+  // The id names the file sessions/<id>.json, so it must not leave that directory.
+  const id = parsed.values['session-id'] ?? parsed.values.resume;
+  if (id !== undefined && !SESSION_ID.test(String(id))) {
+    throw new UsageError(`bad session id ${JSON.stringify(id)}: use letters, digits, '.', '_' and '-'`);
   }
   return { command, values: parsed.values };
 }

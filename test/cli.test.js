@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { scriptState } from '../src/state.js';
 import { replay, tempDir, writeScript } from './helpers.js';
 
 const TWO = `entries:
@@ -110,6 +111,41 @@ test('an entry with no result turn exits 1', () => {
   assert.equal(none.status, 1);
   assert.equal(none.stdout, '');
   assert.equal(none.stderr, 'hello\nreplay: entry 0 ended with no result\n');
+});
+
+test('--resume of a finished session writes the same result again and runs no turn', () => {
+  const { run } = scenario(TWO);
+  const first = run('implement S-7', ['--session-id', 's1']);
+  assert.equal(first.status, 0, first.stderr);
+  const again = run('implement S-8', ['--resume', 's1']);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.stdout, first.stdout);
+  assert.equal(again.stderr, ''); // the say turn did not run again
+});
+
+test('--resume of an unknown id exits 1', () => {
+  const { run } = scenario(TWO);
+  const unknown = run('implement S-7', ['--resume', 'nope']);
+  assert.equal(unknown.status, 1);
+  assert.equal(unknown.stderr, 'replay: no session with the id nope\n');
+  assert.equal(JSON.parse(run('implement S-7').stdout).entry, 'first'); // it claimed no use
+});
+
+test('without --session-id, replay writes no session record', () => {
+  const { script, env, run } = scenario(TWO);
+  assert.equal(run('implement S-7').status, 0);
+  const { dir } = scriptState(realpathSync(script), env);
+  assert.equal(existsSync(join(dir, 'uses')), true);
+  assert.equal(existsSync(join(dir, 'sessions')), false);
+});
+
+test('a session id that is not a plain file name exits 2', () => {
+  const { run } = scenario(TWO);
+  for (const id of ['../x', 'a/b', '.hidden', '']) {
+    const bad = run('implement S-7', ['--session-id', id]);
+    assert.equal(bad.status, 2, id);
+    assert.match(bad.stderr, /bad session id/, id);
+  }
 });
 
 const BAD = 'entries:\n  - match: x\n    turns: [{ say: a, exit: 0 }]\n';

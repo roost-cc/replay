@@ -1,7 +1,7 @@
 // Shared test helpers: scripts in temporary directories, the README's example script, and a
 // run of the replay program.
 
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +58,24 @@ export function replayAsync(args, { env = {}, input = '' } = {}) {
     );
     child.stdin.end(input);
   });
+}
+
+/**
+ * Start bin/replay.js as a child process and return it, so that a test can kill it. Its stdout
+ * and stderr are not kept.
+ *
+ * @param {string[]} args
+ * @param {{env?: NodeJS.ProcessEnv, input?: string, cwd?: string}} [options] as for replay()
+ * @returns {import('node:child_process').ChildProcess}
+ */
+export function startReplay(args, { env = {}, input = '', cwd } = {}) {
+  const child = spawn(process.execPath, [BIN, ...args], {
+    env: childEnv(env),
+    cwd,
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  child.stdin.end(input);
+  return child;
 }
 
 /** @param {NodeJS.ProcessEnv} env */

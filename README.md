@@ -33,7 +33,7 @@ replay reset [--script <file>]
   prints the result to stdout.
 - `--schema <file>` is a JSON Schema that the result must pass.
 - `--session-id <id>` records the session under that id, and `--resume <id>` continues it.
-  The two options are exclusive.
+  The two options are exclusive. [Sessions and resume](#sessions-and-resume) says more.
 
 Exit codes:
 
@@ -152,7 +152,8 @@ pattern, and an entry with `times: 2` answers both.
 
 ## State
 
-The used-up counts last across `replay` runs, in a **state directory**:
+The used-up counts and the [session records](#sessions-and-resume) last across `replay` runs,
+in a **state directory**:
 
 - `$REPLAY_STATE` when it is set;
 - else `$XDG_STATE_HOME/replay/`;
@@ -186,6 +187,43 @@ reader can do the chapter again.
 4. A result that fails the schema is not written. `replay` prints ajv's error paths and exits
    `1`.
 5. If an entry's turns end with no `result`, `replay` exits `1`.
+
+## Sessions and resume
+
+A caller can continue an interrupted session in the same session, and a test can interrupt one
+on purpose.
+
+1. **`--session-id <id>`** starts a new session under that id; the caller chooses the id. An
+   id is a letter or a digit, then letters, digits, `.`, `_` and `-` (a UUID fits). Another id
+   exits `2`.
+2. `replay` records the session in `sessions/<id>.json`, in the script's state directory. The
+   record holds the entry's index, the named groups of its `match`, the finished turns, the
+   answer chosen at each `ask`, and the result once the session has one. `replay` replaces the
+   file whole after each turn: it writes a temporary file and renames it.
+3. Each turn has a **path** in the record: its index in the entry's `turns`, and inside an
+   `ask` branch, `<ask index>/<answer>/<index>` (for example `4/change/0`).
+4. **`--resume <id>`** continues that session. It does not match again and does not read the
+   prompt on stdin, so it claims no use. It skips every finished turn and runs the rest, so no
+   effect happens twice. A turn that was running when the session ended (for example, the
+   process was killed) runs again. At a finished `ask`, it takes the recorded answer.
+5. A session that already has its result writes the same result again on `--resume`, and runs
+   no turn.
+6. `--resume` of an id that has no record exits `1`.
+
+Without `--session-id`, `replay` records no session, and the session cannot be resumed.
+
+**The `exit` turn.** `exit: <code>` ends the session at that turn with that exit code and no
+result. `replay` records the turn as finished before it exits, so a resume goes on after it. A
+test uses it to make a crash, then checks that its caller resumes the same session:
+
+```yaml
+entries:
+  - match: 'implement (?<id>S-\d+)'
+    turns:
+      - run: [git, commit, --allow-empty, -m, 'wip ({{id}})']
+      - exit: 3 # `replay --session-id s1` exits 3 here
+      - result: { outcome: success } # `replay --resume s1` goes on here
+```
 
 ## `replay capacity`
 
