@@ -96,7 +96,60 @@ entries:
   exist, `replay` exits `2` when it loads the script.
 - Every string in a turn goes through Mustache, with HTML escaping off. The variables are the
   named groups of the entry's `match`, and `script_dir`, the absolute directory of the script.
-  A `run` argument names an asset as `{{script_dir}}/<file>`.
+  A `run` argument names an asset as `{{script_dir}}/<file>`. For example, with
+  `match: 'implement (?<id>S-\d+)'` and the prompt `implement S-7`, the text
+  `'Implementing {{id}} & more.'` becomes `Implementing S-7 & more.`.
+- In a headless session, `say` prints its text to stderr, so a test log shows what the scripted
+  agent said. stdout carries only the result.
+
+## Matching a prompt to an entry
+
+1. `replay` reads the prompt from stdin to its end.
+2. It tests each entry's `match` against the whole prompt, in file order.
+3. It picks the first entry that matches and still has a use left, and claims one use of it.
+   An entry has `times` uses (default 1).
+4. If no entry matches, or every entry that matches is used up, `replay` exits `1` and names
+   the prompt's first line: `replay: no entry matches the prompt: <first line>`.
+
+So two prompts that match one pattern get the first and then the second entry with that
+pattern, and an entry with `times: 2` answers both.
+
+## State
+
+The used-up counts last across `replay` runs, in a **state directory**:
+
+- `$REPLAY_STATE` when it is set;
+- else `$XDG_STATE_HOME/replay/`;
+- else `~/.local/state/replay/`.
+
+Under it, each script has its own directory, named by the SHA-256 of the script's real absolute
+path. A test sets `REPLAY_STATE` to a new temporary directory, so every test starts fresh.
+
+`replay` claims use `n` of entry `i` by creating the file `uses/<i>.<n>` in the script's
+directory, with an exclusive create (the create fails when the file is already there). The run
+that creates the file has the use. A run that finds the file already there tries the next use,
+then the next entry. So several `replay` runs that start at the same moment never get the same
+use, and `replay` needs no lock.
+
+## `replay reset`
+
+`replay reset [--script <file>]` removes the script's state directory and exits `0`. The
+entries then answer again from the first one. A tutorial chapter's setup runs it, so that a
+reader can do the chapter again.
+
+## The result
+
+1. An entry ends with a `result:` turn. The turn holds the object to return, rendered as above.
+2. With `--schema <file>`, `replay` checks the result with `ajv` before it writes anything. It
+   uses the JSON Schema draft that the schema's `$schema` names: 2020-12, 2019-09, or draft-07
+   when `$schema` names neither. A `--schema` file that cannot be read or compiled exits `2`
+   before any entry is picked.
+3. A valid result is written as one line of JSON to `--result <file>`, or to stdout when there
+   is no `--result`, and `replay` exits `0`. `replay` writes the file to a temporary name and
+   then renames it, so a reader never sees half a result.
+4. A result that fails the schema is not written. `replay` prints ajv's error paths and exits
+   `1`.
+5. If an entry's turns end with no `result`, `replay` exits `1`.
 
 ## `replay capacity`
 

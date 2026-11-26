@@ -1,7 +1,7 @@
 // Shared test helpers: scripts in temporary directories, the README's example script, and a
 // run of the replay program.
 
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ import { join } from 'node:path';
  * @returns {string} the script's path
  */
 export function writeScript(text, assets = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'replay-test-'));
+  const dir = tempDir();
   for (const [name, content] of Object.entries(assets)) writeFileSync(join(dir, name), content);
   const path = join(dir, 'script.yaml');
   writeFileSync(path, text);
@@ -40,9 +40,36 @@ const BIN = new URL('../bin/replay.js', import.meta.url).pathname;
  * @returns {{status: number | null, stdout: string, stderr: string}}
  */
 export function replay(args, { env = {}, input = '' } = {}) {
-  return spawnSync(process.execPath, [BIN, ...args], {
-    env: { PATH: process.env.PATH, ...env },
-    input,
-    encoding: 'utf8',
+  return spawnSync(process.execPath, [BIN, ...args], { env: childEnv(env), input, encoding: 'utf8' });
+}
+
+/**
+ * Run bin/replay.js as a child process and do not wait for it, so that tests can start several
+ * runs at once. It takes the same options as replay().
+ *
+ * @param {string[]} args
+ * @param {{env?: NodeJS.ProcessEnv, input?: string}} [options]
+ * @returns {Promise<{status: number | null, stdout: string, stderr: string}>}
+ */
+export function replayAsync(args, { env = {}, input = '' } = {}) {
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [BIN, ...args], { env: childEnv(env) }, (error, stdout, stderr) =>
+      resolve({ status: error ? error.code : 0, stdout, stderr }),
+    );
+    child.stdin.end(input);
   });
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function childEnv(env) {
+  return { PATH: process.env.PATH, ...env };
+}
+
+/**
+ * A new, empty temporary directory, for `REPLAY_STATE` or a working directory.
+ *
+ * @returns {string}
+ */
+export function tempDir() {
+  return mkdtempSync(join(tmpdir(), 'replay-test-'));
 }

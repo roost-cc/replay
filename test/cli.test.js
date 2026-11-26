@@ -1,6 +1,116 @@
 import assert from 'node:assert/strict';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { replay, writeScript } from './helpers.js';
+import { replay, tempDir, writeScript } from './helpers.js';
+
+const TWO = `entries:
+  - match: 'implement (?<id>S-\\d+)'
+    turns:
+      - say: 'first {{id}} & co'
+      - result: { entry: first, id: '{{id}}', dir: '{{script_dir}}' }
+  - match: 'implement (?<id>S-\\d+)'
+    turns: [{ result: { entry: second, id: '{{id}}' } }]
+`;
+
+/** A script and a fresh state directory, and a run of replay with both. */
+function scenario(text) {
+  const script = writeScript(text);
+  const env = { REPLAY_SCRIPT: script, REPLAY_STATE: tempDir() };
+  return { script, env, run: (input, args = []) => replay(args, { env, input }) };
+}
+
+test('two prompts that match one pattern get the first and the second entry', () => {
+  const { script, run } = scenario(TWO);
+  const first = run('implement S-7\nmore text');
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout), {
+    entry: 'first',
+    id: 'S-7',
+    dir: dirname(realpathSync(script)),
+  });
+  assert.equal(first.stderr, 'first S-7 & co\n');
+  assert.deepEqual(JSON.parse(run('implement S-8').stdout), { entry: 'second', id: 'S-8' });
+});
+
+test('a prompt that no unused entry matches exits 1 and names its first line', () => {
+  const { run } = scenario(TWO);
+  run('implement S-1');
+  run('implement S-2');
+  const third = run('implement S-3\nsecond line');
+  assert.equal(third.status, 1);
+  assert.equal(third.stdout, '');
+  assert.equal(third.stderr, 'replay: no entry matches the prompt: implement S-3\n');
+  assert.equal(run('something else').status, 1);
+});
+
+test('an entry with times: 2 answers both prompts', () => {
+  const { run } = scenario("entries:\n  - match: a\n    times: 2\n    turns: [{ result: { n: '1' } }]\n");
+  assert.equal(run('a').status, 0);
+  assert.equal(run('a').status, 0);
+  assert.equal(run('a').status, 1);
+});
+
+test('replay reset removes the state, and the first entry answers again', () => {
+  const { env, run } = scenario(TWO);
+  run('implement S-1');
+  run('implement S-2');
+  const reset = replay(['reset'], { env });
+  assert.equal(reset.status, 0, reset.stderr);
+  assert.equal(JSON.parse(run('implement S-3').stdout).entry, 'first');
+});
+
+test('REPLAY_STATE moves the state directory, and XDG_STATE_HOME is the fallback', () => {
+  const script = writeScript(TWO);
+  const xdg = tempDir();
+  const answer = (env) =>
+    JSON.parse(replay([], { env: { REPLAY_SCRIPT: script, ...env }, input: 'implement S-1' }).stdout);
+  assert.equal(answer({ XDG_STATE_HOME: xdg }).entry, 'first');
+  assert.equal(answer({ XDG_STATE_HOME: xdg }).entry, 'second');
+  // A new REPLAY_STATE is a fresh state directory, beside the XDG one.
+  assert.equal(answer({ XDG_STATE_HOME: xdg, REPLAY_STATE: tempDir() }).entry, 'first');
+});
+
+test('--result writes the result to a file, and --schema checks it', () => {
+  const { run } = scenario(TWO);
+  const dir = tempDir();
+  const schema = join(dir, 'result.schema.json');
+  writeFileSync(
+    schema,
+    JSON.stringify({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      required: ['entry'],
+      properties: { entry: { const: 'first' } },
+    }),
+  );
+  const file = join(dir, 'result.json');
+  const ok = run('implement S-1', ['--schema', schema, '--result', file]);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout, '');
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).entry, 'first');
+
+  const failing = run('implement S-2', ['--schema', schema]);
+  assert.equal(failing.status, 1);
+  assert.equal(failing.stdout, '');
+  assert.match(failing.stderr, /the result fails its schema:\n {2}\/entry: must be equal to constant/);
+});
+
+test('a --schema file that cannot be read exits 2 before any turn runs', () => {
+  const { run } = scenario(TWO);
+  const bad = run('implement S-1', ['--schema', '/nonexistent/schema.json']);
+  assert.equal(bad.status, 2);
+  assert.equal(bad.stderr.includes('first S-1'), false);
+  assert.equal(JSON.parse(run('implement S-1').stdout).entry, 'first');
+});
+
+test('an entry with no result turn exits 1', () => {
+  const { run } = scenario('entries:\n  - match: a\n    turns: [{ say: hello }]\n');
+  const none = run('a');
+  assert.equal(none.status, 1);
+  assert.equal(none.stdout, '');
+  assert.equal(none.stderr, 'hello\nreplay: entry 0 ended with no result\n');
+});
 
 const BAD = 'entries:\n  - match: x\n    turns: [{ say: a, exit: 0 }]\n';
 
