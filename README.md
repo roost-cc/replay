@@ -97,7 +97,8 @@ entries:
   named groups of the entry's `match`, and `script_dir`, the absolute directory of the script.
   A `run` argument names an asset as `{{script_dir}}/<file>`. For example, with
   `match: 'implement (?<id>S-\d+)'` and the prompt `implement S-7`, the text
-  `'Implementing {{id}} & more.'` becomes `Implementing S-7 & more.`.
+  `'Implementing {{id}} & more.'` becomes `Implementing S-7 & more.`. If Mustache cannot parse
+  a string (for example `'{{id'`), `replay` exits `2` when it loads the script.
 - In a headless session, `say` prints its text to stderr, so a test log shows what the scripted
   agent said. stdout carries only the result.
 

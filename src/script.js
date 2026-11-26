@@ -1,9 +1,10 @@
 // Loading a script (F-147 D2, D3): find it, read its YAML, check it against
-// schema/script.schema.json, and check that every `write.from` asset exists.
+// schema/script.schema.json, and check its turns' templates and `write.from` assets.
 
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import YAML from 'yaml';
+import { render } from './render.js';
 import { compile } from './schema.js';
 
 /** A bad script, or no script: the command line exits 2 for it (D1). */
@@ -39,7 +40,8 @@ export function scriptPath(option, env) {
  * @param {string} file
  * @returns {Script}
  * @throws {ScriptError} when the file is missing, is not YAML, fails the schema, has a `match`
- *   that is not a regular expression, or names a `write.from` asset that does not exist
+ *   that is not a regular expression, has a string that is not a Mustache template, or names a
+ *   `write.from` asset that does not exist
  */
 export function loadScript(file) {
   let path;
@@ -65,7 +67,7 @@ export function loadScript(file) {
     } catch (error) {
       throw new ScriptError(`${file}: /entries/${i}/match: ${error.message}`);
     }
-    checkAssets(entry.turns, `/entries/${i}/turns`, script_dir, file);
+    checkTurns(entry.turns, `/entries/${i}/turns`, script_dir, file);
   });
   return { ...data, path, script_dir };
 }
@@ -87,15 +89,22 @@ function* allTurns(turns, at) {
 }
 
 /**
- * Check that every `write.from` asset in the turns exists beside the script (D5).
+ * Check that Mustache can parse every string of the turns (D3), and that every `write.from`
+ * asset exists beside the script (D5), so that neither fails a session after its first effect.
  *
  * @param {object[]} turns
  * @param {string} at the turns' path in the script, for the error
  * @param {string} scriptDir
  * @param {string} file the script, for the error
  */
-function checkAssets(turns, at, scriptDir, file) {
+function checkTurns(turns, at, scriptDir, file) {
   for (const [turn, path] of allTurns(turns, at)) {
+    try {
+      // An ask's branch turns come next from allTurns, so only its question is checked here.
+      render(turn.ask === undefined ? turn : turn.ask.question, {});
+    } catch (error) {
+      throw new ScriptError(`${file}: ${path}: ${error.message}`);
+    }
     if (turn.write?.from !== undefined && !existsSync(resolve(scriptDir, turn.write.from))) {
       throw new ScriptError(`${file}: ${path}/write/from: asset not found: ${resolve(scriptDir, turn.write.from)}`);
     }

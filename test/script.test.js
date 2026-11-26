@@ -40,6 +40,20 @@ test('loadScript refuses a match that is not a regular expression', () => {
   );
 });
 
+test('loadScript refuses a string that Mustache cannot parse, also in an ask question and branch', () => {
+  for (const [turns, path] of [
+    ["[{ write: { path: a, content: x } }, { say: 'hi {{id' }]", '/entries/0/turns/1:'],
+    ["[{ ask: { question: '{{q', choices: { a: [{ say: s }] } } }]", '/entries/0/turns/0:'],
+    ["[{ ask: { question: q, choices: { a: [{ run: [echo, '{{#x}}'] }] } } }]", '/entries/0/turns/0/ask/choices/a/0:'],
+  ]) {
+    assert.throws(
+      () => loadScript(writeScript(`entries:\n  - match: x\n    turns: ${turns}\n`)),
+      (error) => error instanceof ScriptError && error.message.includes(path),
+      turns,
+    );
+  }
+});
+
 test('loadScript refuses a write.from asset that does not exist, also inside an ask branch', () => {
   const missing = writeScript(
     'entries:\n  - match: x\n    turns:\n' +
