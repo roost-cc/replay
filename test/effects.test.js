@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { run, write } from '../src/effects.js';
 import { ScriptError } from '../src/script.js';
-import { SessionError } from '../src/session.js';
+import { runTurns, SessionError } from '../src/session.js';
 import { tempDir } from './helpers.js';
 
 /** A context with a new working directory and a script directory that holds one asset. */
@@ -33,6 +33,60 @@ test('a write path that leaves the working directory is a script error', () => {
     assert.throws(() => write({ path, content: 'x' }, ctx), ScriptError, path);
   }
   assert.equal(existsSync(join(ctx.cwd, '..', 'out.txt')), false);
+});
+
+/**
+ * The write paths that leave the working directory, each with what it needs there. `outside` is
+ * a directory outside it.
+ */
+const ESCAPES = {
+  'an absolute path inside the working directory': (cwd) => join(cwd, 'a.txt'),
+  'a symbolic link as the parent': (cwd, outside) => {
+    symlinkSync(outside, join(cwd, 'link'));
+    return 'link/a.txt';
+  },
+  'a symbolic link above a parent that does not exist': (cwd, outside) => {
+    symlinkSync(outside, join(cwd, 'link'));
+    return 'link/new/a.txt';
+  },
+  'a symbolic link as the target': (cwd, outside) => {
+    writeFileSync(join(outside, 'a.txt'), 'kept\n');
+    symlinkSync(join(outside, 'a.txt'), join(cwd, 'a.txt'));
+    return 'a.txt';
+  },
+  'a symbolic link to nothing as the target': (cwd, outside) => {
+    symlinkSync(join(outside, 'a.txt'), join(cwd, 'a.txt'));
+    return 'a.txt';
+  },
+};
+
+for (const [name, escape] of Object.entries(ESCAPES)) {
+  for (const value of [{ content: 'x' }, { from: 'asset.bin' }]) {
+    test(`write-rejects-absolute-and-symlink-escape: ${name}, ${Object.keys(value)[0]}`, () => {
+      const ctx = context();
+      const outside = tempDir();
+      const path = escape(ctx.cwd, outside);
+      const before = readdirSync(outside, { recursive: true });
+      assert.throws(() => write({ path, ...value }, ctx), ScriptError);
+      assert.deepEqual(readdirSync(outside, { recursive: true }), before);
+      if (before.length > 0) assert.equal(readFileSync(join(outside, 'a.txt'), 'utf8'), 'kept\n');
+    });
+  }
+}
+
+test('write-rejects-absolute-and-symlink-escape: a path rendered from a match variable', async () => {
+  const base = context();
+  const ctx = { ...base, vars: { ...base.vars, name: '../out' }, say: process.stderr };
+  await assert.rejects(runTurns([{ write: { path: '{{name}}/a.txt', content: 'x' } }], ctx), ScriptError);
+  assert.equal(existsSync(join(ctx.cwd, '..', 'out')), false);
+});
+
+test('write follows a symbolic link that stays inside the working directory', () => {
+  const ctx = context();
+  mkdirSync(join(ctx.cwd, 'real'));
+  symlinkSync(join(ctx.cwd, 'real'), join(ctx.cwd, 'link'));
+  write({ path: 'link/a.txt', content: 'x' }, ctx);
+  assert.equal(readFileSync(join(ctx.cwd, 'real', 'a.txt'), 'utf8'), 'x');
 });
 
 test('run accepts the expected exit code', () => {

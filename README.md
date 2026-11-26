@@ -109,8 +109,9 @@ that its caller starts it in.
 
 - **`write: { path, content }`** creates or replaces the whole file at `path`, with `content`.
   **`write: { path, from }`** does the same with a copy of an asset. `path` is relative to the
-  working directory, and `replay` creates the parent directories it needs. If `path` leaves the
-  working directory (for example `../x` or `/tmp/x`), `replay` exits `2`.
+  working directory, and `replay` creates the parent directories it needs. If `path` is
+  absolute, or leaves the working directory as text (`../x`) or through a symbolic link,
+  `replay` exits `2`.
 - **`run: [argv…]`** runs a command with no shell, in the working directory and with
   `replay`'s own environment. The command gets no stdin, and `replay` keeps its output off its
   own stdout. An argument such as `$HOME` reaches the command as that literal text. A pipe or a

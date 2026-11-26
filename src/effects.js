@@ -3,7 +3,8 @@
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { inside } from './files.js';
 import { ScriptError } from './script.js';
 import { SessionError } from './session.js';
 
@@ -21,11 +22,8 @@ const STDERR_LINES = 20;
  * @throws {ScriptError} when the path leaves the working directory
  */
 export function write({ path, content, from }, ctx) {
-  const target = resolve(ctx.cwd, path);
-  const inside = relative(ctx.cwd, target);
-  if (inside === '' || inside === '..' || inside.startsWith('../') || isAbsolute(inside)) {
-    throw new ScriptError(`write: ${path}: the path leaves the working directory`);
-  }
+  const target = inside(ctx.cwd, path);
+  if (target === null) throw new ScriptError(`write: ${path}: the path leaves the working directory`);
   mkdirSync(dirname(target), { recursive: true });
   if (from === undefined) writeFileSync(target, content);
   else copyFileSync(resolve(String(ctx.vars.script_dir), from), target);

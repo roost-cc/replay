@@ -1,7 +1,45 @@
 // Replacing a whole file so that a reader never sees half of it: the result (D6) and the session
-// records (D8) both use it.
+// records (D8) both use it. Keeping a path inside a directory: the `write` effect's path and its
+// asset (D5) both use it.
 
-import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+
+/**
+ * The absolute path of `path` under the directory `root`, or null when the path leaves `root`.
+ * A path leaves `root` when it is absolute, when its text goes out (`../x`), or when a symbolic
+ * link on the way points out: the check follows the deepest part of the path that exists.
+ *
+ * @param {string} root
+ * @param {string} path
+ * @returns {string | null}
+ */
+export function inside(root, path) {
+  if (isAbsolute(path)) return null;
+  const target = resolve(root, path);
+  if (!below(root, target)) return null;
+  let existing = target;
+  while (lstatSync(existing, { throwIfNoEntry: false }) === undefined) existing = dirname(existing);
+  let real;
+  try {
+    real = realpathSync(existing);
+  } catch {
+    return null; // a symbolic link to nothing
+  }
+  const realRoot = realpathSync(root);
+  return real === realRoot || below(realRoot, real) ? target : null;
+}
+
+/**
+ * Whether `path` is below the directory `root`, by their text.
+ *
+ * @param {string} root
+ * @param {string} path
+ */
+function below(root, path) {
+  const rel = relative(root, path);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
 
 /**
  * Write a temporary file beside `file`, then rename it to `file`. If the write or the rename
