@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
-import { replay, startReplay, tempDir, writeScript } from './helpers.js';
+import { replay, replayAsync, startReplay, tempDir, writeScript } from './helpers.js';
 
 /** A script, a fresh state directory and a working directory, and a run of replay in them. */
 function scenario(text) {
@@ -48,6 +48,34 @@ test('a session stopped by exit: 3 resumes from the next turn and repeats no eff
 
   // The resume claimed no use: the next prompt gets the second entry.
   assert.deepEqual(JSON.parse(run('implement S-8', []).stdout), { entry: 'second', id: 'S-8' });
+});
+
+const BY_NAME = `entries:
+  - match: 'go (?<who>\\w+)'
+    times: 3
+    turns: [{ result: { who: '{{who}}' } }]
+`;
+
+test('concurrent_session_id_cannot_replace_live_record: two starts at once', async () => {
+  const { env } = scenario(BY_NAME);
+  const runs = await Promise.all(
+    ['alice', 'bob'].map((who) => replayAsync(['--session-id', 's1'], { env, input: `go ${who}` })),
+  );
+  const won = runs.filter((done) => done.status === 0);
+  assert.equal(won.length, 1, runs.map((done) => done.stderr).join('\n'));
+  assert.match(runs.find((done) => done.status !== 0).stderr, /a session with the id s1 exists/);
+  // The record is the winner's: a resume writes the winner's result.
+  const resumed = replay(['--resume', 's1'], { env });
+  assert.equal(resumed.stdout, won[0].stdout);
+});
+
+test('concurrent_session_id_cannot_replace_live_record: the id of a finished session', () => {
+  const { run } = scenario(BY_NAME);
+  assert.equal(run('go alice', ['--session-id', 's1']).status, 0);
+  const again = run('go bob', ['--session-id', 's1']);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /a session with the id s1 exists/);
+  assert.deepEqual(JSON.parse(run('', ['--resume', 's1']).stdout), { who: 'alice' });
 });
 
 test('a turn that was running when replay was killed runs again on --resume', async () => {

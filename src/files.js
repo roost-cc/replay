@@ -1,8 +1,8 @@
-// Replacing a whole file so that a reader never sees half of it: the result (D6) and the session
-// records (D8) both use it. Keeping a path inside a directory: the `write` effect's path and its
+// Creating or replacing a whole file so that a reader never sees half of it: the result (D6)
+// and the session records (D8) use it. Keeping a path inside a directory: the `write` effect's path and its
 // asset (D5) both use it.
 
-import { lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 /**
@@ -42,17 +42,43 @@ function below(root, path) {
 }
 
 /**
- * Write a temporary file beside `file`, then rename it to `file`. If the write or the rename
- * fails, remove the temporary file and throw the failure.
+ * Write a temporary file beside `file`, then rename it to `file`.
  *
  * @param {string} file
  * @param {string} text
  */
 export function replaceFile(file, text) {
+  viaTemporary(file, text, renameSync);
+}
+
+/**
+ * Create `file` whole, only when no file is there: write a temporary file beside it, then link
+ * it to `file`. The link fails when `file` exists, so of two callers only one creates it.
+ *
+ * @param {string} file
+ * @param {string} text
+ * @throws {Error} with the code `EEXIST` when `file` exists
+ */
+export function createFile(file, text) {
+  viaTemporary(file, text, (temporary) => {
+    linkSync(temporary, file);
+    removeQuietly(temporary);
+  });
+}
+
+/**
+ * Write `text` to a temporary file beside `file`, and let `place` put it at `file`. If the write
+ * or `place` fails, remove the temporary file and throw the failure.
+ *
+ * @param {string} file
+ * @param {string} text
+ * @param {(temporary: string, file: string) => void} place
+ */
+function viaTemporary(file, text, place) {
   const temporary = `${file}.${process.pid}.tmp`;
   try {
     writeFileSync(temporary, text);
-    renameSync(temporary, file);
+    place(temporary, file);
   } catch (error) {
     removeQuietly(temporary);
     throw error;

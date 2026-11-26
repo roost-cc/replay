@@ -121,7 +121,11 @@ async function run(script, state, values, io) {
     record = resumed(state, values.resume);
   } else {
     record = await started(script, state, io);
-    save(record); // before the first turn, so that a session cut off in it can be resumed
+    // Before the first turn, so that a session cut off in it can be resumed. The create fails
+    // when the id has a record, so that no session replaces another's record.
+    if (id !== undefined && !state.createSession(id, record)) {
+      throw new SessionError(`a session with the id ${id} exists`);
+    }
   }
   if (record.result === undefined) {
     if (!values.interactive) checkHeadless(script, record.entry);

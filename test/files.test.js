@@ -37,6 +37,25 @@ function files(dir) {
     .map((entry) => entry.name);
 }
 
+test('concurrent_session_id_cannot_replace_live_record: createSession refuses an id that has a record', () => {
+  const dir = tempDir();
+  const state = scriptState('/script.yaml', { REPLAY_STATE: dir });
+  assert.equal(state.createSession('s1', { entry: 0 }), true);
+  assert.equal(state.createSession('s1', { entry: 1 }), false);
+  assert.deepEqual(state.readSession('s1'), { entry: 0 });
+  assert.deepEqual(files(dir), ['s1.json']);
+});
+
+test('createFile removes its temporary file when the write is cut off part way', () => {
+  const dir = tempDir();
+  const code = `const { createFile } = await import(${JSON.stringify(new URL('../src/files.js', import.meta.url).href)});
+    try { createFile(${JSON.stringify(join(dir, 'a.json'))}, 'x'.repeat(1 << 20)); } catch (error) { console.log(error.code); }`;
+  const shell = `trap '' XFSZ; ulimit -f 1; exec "$0" --input-type=module -e "$1"`;
+  const done = spawnSync('sh', ['-c', shell, process.execPath, code], { encoding: 'utf8' });
+  assert.equal(done.stdout.trim(), 'EFBIG', done.stderr);
+  assert.deepEqual(files(dir), []);
+});
+
 for (const [name, caller] of Object.entries(CALLERS)) {
   test(`replace_file_cleans_temp_on_write_and_rename_failure: ${name}, rename onto a directory`, () => {
     const dir = tempDir();

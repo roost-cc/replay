@@ -246,7 +246,8 @@ on purpose.
 
 1. **`--session-id <id>`** starts a new session under that id; the caller chooses the id. An
    id is a letter or a digit, then letters, digits, `.`, `_` and `-` (a UUID fits). Another id
-   exits `2`.
+   exits `2`. If the id already has a record, finished or not, `replay` exits `1` and leaves
+   that record as it is. Of two runs that start with one id at the same moment, one exits `1`.
 2. `replay` records the session in `sessions/<id>.json`, in the script's state directory. The
    record holds the entry's index, the named groups of its `match`, the finished turns, the
    answer chosen at each `ask`, and the result once the session has one. `replay` replaces the

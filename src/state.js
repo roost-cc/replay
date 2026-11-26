@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { replaceFile } from './files.js';
+import { createFile, replaceFile } from './files.js';
 
 /**
  * The state root: `REPLAY_STATE` when set, else `$XDG_STATE_HOME/replay`
@@ -37,6 +37,8 @@ export function stateRoot(env) {
  * @property {() => void} reset remove the script's state directory
  * @property {(id: string) => SessionRecord | null} readSession the session's record, or null
  *   when there is none
+ * @property {(id: string, record: SessionRecord) => boolean} createSession create the session's
+ *   first record; returns false, and writes nothing, when the id already has a record
  * @property {(id: string, record: SessionRecord) => void} writeSession replace the session's
  *   record whole
  */
@@ -76,6 +78,16 @@ export function scriptState(scriptPath, env) {
         return JSON.parse(readFileSync(join(sessions, `${id}.json`), 'utf8'));
       } catch (error) {
         if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
+    createSession(id, record) {
+      mkdirSync(sessions, { recursive: true });
+      try {
+        createFile(join(sessions, `${id}.json`), `${JSON.stringify(record)}\n`);
+        return true;
+      } catch (error) {
+        if (error.code === 'EEXIST') return false;
         throw error;
       }
     },
