@@ -79,12 +79,22 @@ export async function main(args, io) {
       io.stderr.write(`replay: ${error.message}\n`);
       return EXIT.usage;
     }
-    if (error instanceof SessionError) {
+    if (error instanceof SessionError || isFsError(error)) {
       io.stderr.write(`replay: ${error.message}\n`);
       return EXIT.failed;
     }
     throw error;
   }
+}
+
+/**
+ * Whether an error comes from a file system call that failed (`ELOOP`, `EACCES`, `ENOENT`, ...)
+ * or from a path that Node refused (a NUL byte), so that replay prints it in one line.
+ *
+ * @param {any} error
+ */
+function isFsError(error) {
+  return typeof error?.syscall === 'string' || error?.code === 'ERR_INVALID_ARG_VALUE';
 }
 
 /**
@@ -141,7 +151,11 @@ async function run(script, state, values, io) {
     }
   } catch (error) {
     terminal?.close();
-    release();
+    try {
+      release();
+    } catch {
+      // The failure that stopped the start is the one to report.
+    }
     throw error;
   }
   if (terminal !== undefined) {

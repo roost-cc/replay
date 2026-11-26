@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { run, write } from '../src/effects.js';
 import { ScriptError } from '../src/script.js';
 import { runTurns, SessionError } from '../src/session.js';
-import { tempDir } from './helpers.js';
+import { assertFsMessage, replay, tempDir, writeScript } from './helpers.js';
 
 /** A context with a new working directory and a script directory that holds one asset. */
 function context() {
@@ -80,6 +80,40 @@ test('write-rejects-absolute-and-symlink-escape: a path rendered from a match va
   await assert.rejects(runTurns([{ write: { path: '{{name}}/a.txt', content: 'x' } }], ctx), ScriptError);
   assert.equal(existsSync(join(ctx.cwd, '..', 'out')), false);
 });
+
+/**
+ * The `write` turns whose file system step fails, each with what it needs in the working
+ * directory or the script's directory, and the code that the failure names.
+ */
+const FS_FAILURES = {
+  'a path through a symbolic link loop': ['{ path: loop/x, content: a }', (cwd) => loopIn(cwd), 'ELOOP'],
+  'a NUL byte in the path': ['{ path: "a\\0b", content: a }', () => {}, 'null bytes'],
+  'a name too long': [`{ path: ${'a'.repeat(300)}, content: a }`, () => {}, 'ENAMETOOLONG'],
+  'a path through a regular file': ['{ path: f/x, content: a }', (cwd) => writeFileSync(join(cwd, 'f'), ''), 'EEXIST'],
+  'a target that is a directory': ['{ path: d, content: a }', (cwd) => mkdirSync(join(cwd, 'd')), 'EISDIR'],
+  'an asset copied onto a directory': ['{ path: d, from: b.js }', (cwd) => mkdirSync(join(cwd, 'd')), 'EISDIR'],
+  'an asset whose rendered path goes through a symbolic link loop': [
+    "{ path: a.txt, from: '{{id}}/x' }",
+    (_cwd, scriptDir) => loopIn(scriptDir),
+    'ELOOP',
+  ],
+};
+
+/** @param {string} dir make `dir/loop` a symbolic link to itself */
+function loopIn(dir) {
+  symlinkSync(join(dir, 'loop'), join(dir, 'loop'));
+}
+
+for (const [name, [turn, prepare, code]] of Object.entries(FS_FAILURES)) {
+  test(`fs-failure-is-a-replay-message: write, ${name}`, () => {
+    const file = writeScript(`entries:\n  - match: '(?<id>.+)'\n    turns: [{ write: ${turn} }, { result: {} }]\n`, {
+      'b.js': 'b\n',
+    });
+    const cwd = tempDir();
+    prepare(cwd, dirname(file));
+    assertFsMessage(replay(['--script', file], { env: { REPLAY_STATE: tempDir() }, input: 'loop', cwd }), code);
+  });
+}
 
 test('write follows a symbolic link that stays inside the working directory', () => {
   const ctx = context();

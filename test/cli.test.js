@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { scriptState } from '../src/state.js';
-import { replay, tempDir, writeScript } from './helpers.js';
+import { assertFsMessage, replay, tempDir, writeScript } from './helpers.js';
 
 const TWO = `entries:
   - match: 'implement (?<id>S-\\d+)'
@@ -96,6 +96,29 @@ test('--result writes the result to a file, and --schema checks it', () => {
   assert.equal(failing.stdout, '');
   assert.match(failing.stderr, /the result fails its schema:\n {2}\/entry: must be equal to constant/);
 });
+
+/**
+ * The `--result` and `reset` steps whose file system call fails: the arguments of the run, how
+ * the state directory is made not writable before it, and the code that the failure names.
+ */
+const CLI_FS_FAILURES = {
+  '--result into a directory that does not exist': [['--result', '/nonexistent/x.json'], () => {}, 'ENOENT'],
+  '--result onto a directory': [['--result', tempDir()], () => {}, 'EISDIR'],
+  'reset of a state directory that cannot be removed': [
+    ['reset'],
+    (env) => chmodSync(env.REPLAY_STATE, 0o500),
+    'EACCES',
+  ],
+};
+
+for (const [name, [args, prepare, code]] of Object.entries(CLI_FS_FAILURES)) {
+  test(`fs-failure-is-a-replay-message: ${name}`, () => {
+    const { env, run } = scenario('entries:\n  - match: a\n    times: 2\n    turns: [{ result: {} }]\n');
+    assert.equal(run('a').status, 0); // the state directory exists
+    prepare(env);
+    assertFsMessage(run('a', args), code);
+  });
+}
 
 test('a --schema file that cannot be read exits 2 before any turn runs', () => {
   const { run } = scenario(TWO);

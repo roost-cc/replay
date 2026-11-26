@@ -37,12 +37,12 @@ replay reset [--script <file>]
 
 Exit codes:
 
-| Code  | When                                                                                                                     |
-| ----- | ------------------------------------------------------------------------------------------------------------------------ |
-| `0`   | The result is written, or `capacity` or `reset` ran.                                                                     |
-| `1`   | The session failed: no entry matched, an effect failed, no result, a result failed its schema, or an unknown session id. |
-| `2`   | A bad command line or a bad script.                                                                                      |
-| other | The code that an `exit` turn names.                                                                                      |
+| Code  | When                                                                                                                                                                                                                                     |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`   | The result is written, or `capacity` or `reset` ran.                                                                                                                                                                                     |
+| `1`   | The session failed: no entry matched, an effect failed, no result, a result failed its schema, an unknown session id, or a file step failed (for example `EACCES` in the state directory). `replay` prints one `replay: <message>` line. |
+| `2`   | A bad command line or a bad script.                                                                                                                                                                                                      |
+| other | The code that an `exit` turn names.                                                                                                                                                                                                      |
 
 ## Finding the script
 

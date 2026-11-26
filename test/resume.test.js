@@ -2,12 +2,12 @@
 // `--resume` and carries out no finished effect a second time.
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { scriptState } from '../src/state.js';
-import { replay, replayAsync, startReplay, tempDir, writeScript } from './helpers.js';
+import { assertFsMessage, replay, replayAsync, startReplay, tempDir, writeScript } from './helpers.js';
 
 /** A script, a fresh state directory and a working directory, and a run of replay in them. */
 function scenario(text) {
@@ -78,6 +78,42 @@ test('concurrent_session_id_cannot_replace_live_record: the id of a finished ses
   assert.match(again.stderr, /a session with the id s1 exists/);
   assert.deepEqual(JSON.parse(run('', ['--resume', 's1']).stdout), { who: 'alice' });
 });
+
+/**
+ * The state steps whose file system call fails, each with how it makes a directory of the state
+ * not writable: `env` is the run's environment, and `dir` the script's state directory.
+ */
+const STATE_FAILURES = {
+  'the state root, as the uses directory is made': (env) => chmodSync(env.REPLAY_STATE, 0o500),
+  'the uses directory, as a use is claimed': (_env, dir) => notWritable(dir, 'uses'),
+  'the sessions directory, as the first record is created': (_env, dir) => notWritable(dir, 'sessions'),
+  // The entry's first turn makes it not writable, so the record after that turn fails.
+  'the sessions directory, as the record after a turn is written': () => {},
+};
+
+/**
+ * Make the directory `dir/name`, which replay cannot write in.
+ *
+ * @param {string} dir
+ * @param {string} name
+ */
+function notWritable(dir, name) {
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(dir, name), { mode: 0o500 });
+}
+
+for (const [name, prepare] of Object.entries(STATE_FAILURES)) {
+  test(`fs-failure-is-a-replay-message: state, ${name}`, () => {
+    const env = { REPLAY_SCRIPT: writeScript(''), REPLAY_STATE: tempDir() };
+    const { dir } = scriptState(realpathSync(env.REPLAY_SCRIPT), env);
+    writeFileSync(
+      env.REPLAY_SCRIPT,
+      `entries:\n  - match: x\n    turns: [{ run: [chmod, '500', '${join(dir, 'sessions')}'] }, { result: {} }]\n`,
+    );
+    prepare(env, dir);
+    assertFsMessage(replay(['--session-id', 's1'], { env, input: 'x', cwd: tempDir() }), 'EACCES');
+  });
+}
 
 test('a turn that was running when replay was killed runs again on --resume', async () => {
   // The command logs each start and its pid. It waits until the test creates `go`.

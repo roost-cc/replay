@@ -1,10 +1,24 @@
 // Shared test helpers: scripts in temporary directories, the README's example script, and a
 // run of the replay program.
 
+import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+/**
+ * Check that a run of replay failed with one `replay: <message>` line that holds `code`, and
+ * no stack trace (fs-failure-is-a-replay-message).
+ *
+ * @param {{status: number | null, stderr: string}} done
+ * @param {string} code for example `ELOOP`
+ */
+export function assertFsMessage(done, code) {
+  assert.equal(done.status, 1, done.stderr);
+  assert.match(done.stderr, /^replay: [^\n]*\n$/, done.stderr);
+  assert.ok(done.stderr.includes(code), done.stderr);
+}
 
 /**
  * Write a script, and any assets beside it, to a new temporary directory.
