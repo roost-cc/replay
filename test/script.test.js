@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
-import { loadScript, ScriptError, scriptPath } from '../src/script.js';
-import { README_ASSETS, README_EXAMPLE, writeScript } from './helpers.js';
+import { assetFile, loadScript, ScriptError, scriptPath } from '../src/script.js';
+import { README_ASSETS, README_EXAMPLE, replay, tempDir, writeScript } from './helpers.js';
 
 test('loadScript loads the README example with its real path and script_dir', () => {
   const file = writeScript(README_EXAMPLE, README_ASSETS);
@@ -67,6 +67,57 @@ test('loadScript refuses a write.from asset that does not exist, also inside an 
       error.message.includes(join(dirname(realpathSync(missing)), 'gone.txt')),
   );
 });
+
+/**
+ * The `write.from` values that name no regular file inside the script's directory, each made
+ * from the script's directory and a directory outside it that holds `secret.txt`.
+ */
+const BAD_ASSETS = {
+  'a relative path that goes out': (dir, outside) => relative(dir, join(outside, 'secret.txt')),
+  'an absolute path inside the script directory': (dir) => {
+    writeFileSync(join(dir, 'in.txt'), 'in\n');
+    return join(dir, 'in.txt');
+  },
+  'a symbolic link that points out': (dir, outside) => {
+    symlinkSync(join(outside, 'secret.txt'), join(dir, 'link.txt'));
+    return 'link.txt';
+  },
+  'a directory': (dir) => {
+    mkdirSync(join(dir, 'folder'));
+    return 'folder';
+  },
+};
+
+for (const [name, make] of Object.entries(BAD_ASSETS)) {
+  for (const [where, turn] of [
+    ['a top-level turn', (from) => `{ write: { path: b.txt, from: '${from}' } }`],
+    [
+      'an ask branch',
+      (from) => `{ ask: { question: q, choices: { a: [{ write: { path: b.txt, from: '${from}' } }] } } }`,
+    ],
+  ]) {
+    test(`loadScript-rejects-invalid-asset-shapes-before-effects: ${name}, in ${where}`, () => {
+      const file = writeScript('');
+      const outside = tempDir();
+      writeFileSync(join(outside, 'secret.txt'), 'secret\n');
+      const from = make(dirname(file), outside);
+      writeFileSync(
+        file,
+        `entries:\n  - match: x\n    turns:\n      - write: { path: a.txt, content: a }\n      - ${turn(from)}\n`,
+      );
+      assert.throws(
+        () => loadScript(file),
+        (error) => error instanceof ScriptError && error.message.includes('/write/from:'),
+      );
+      // The asset is checked again as it is copied, for a `from` that a match variable renders.
+      assert.throws(() => assetFile(dirname(file), from), ScriptError);
+      const cwd = tempDir();
+      const done = replay(['--interactive', '--script', file], { env: { REPLAY_STATE: tempDir() }, input: 'x', cwd });
+      assert.equal(done.status, 2, done.stderr);
+      assert.deepEqual(readdirSync(cwd), []);
+    });
+  }
+}
 
 test('scriptPath prefers --script, falls back to REPLAY_SCRIPT, and refuses neither', () => {
   assert.equal(scriptPath('a.yaml', { REPLAY_SCRIPT: 'b.yaml' }), 'a.yaml');

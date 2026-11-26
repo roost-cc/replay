@@ -3,9 +3,9 @@
 
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { inside } from './files.js';
-import { ScriptError } from './script.js';
+import { assetFile, ScriptError } from './script.js';
 import { SessionError } from './session.js';
 
 /** How many lines of a failed command's stderr replay prints. */
@@ -26,7 +26,7 @@ export function write({ path, content, from }, ctx) {
   if (target === null) throw new ScriptError(`write: ${path}: the path leaves the working directory`);
   mkdirSync(dirname(target), { recursive: true });
   if (from === undefined) writeFileSync(target, content);
-  else copyFileSync(resolve(String(ctx.vars.script_dir), from), target);
+  else copyFileSync(assetFile(String(ctx.vars.script_dir), from), target);
 }
 
 /**

@@ -136,7 +136,9 @@ directory.
 - A `run` argument names an asset as `{{script_dir}}/<file>`. For example, a patch beside the
   script is applied with `run: [patch, -p1, -i, '{{script_dir}}/fix.patch']`, and no patch file
   is left in the working directory.
-- If a `write.from` asset does not exist, `replay` exits `2` when it loads the script. A path
+- A `write.from` asset must be a regular file inside the script's directory. If it does not
+  exist, is a directory, or its path is absolute or leaves the directory as text or through a
+  symbolic link, `replay` exits `2` when it loads the script, before any effect. A path
   inside a `run` argument is only text to `replay`, so the command that reads it reports a
   missing file.
 

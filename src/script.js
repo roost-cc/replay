@@ -1,9 +1,10 @@
 // Loading a script (F-147 D2, D3): find it, read its YAML, check it against
 // schema/script.schema.json, and check its turns' templates and `write.from` assets.
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import YAML from 'yaml';
+import { inside } from './files.js';
 import { render } from './render.js';
 import { compile } from './schema.js';
 
@@ -41,7 +42,7 @@ export function scriptPath(option, env) {
  * @returns {Script}
  * @throws {ScriptError} when the file is missing, is not YAML, fails the schema, has a `match`
  *   that is not a regular expression, has a string that is not a Mustache template, or names a
- *   `write.from` asset that does not exist
+ *   `write.from` asset that is not a regular file inside the script's directory
  */
 export function loadScript(file) {
   let path;
@@ -90,7 +91,8 @@ function* allTurns(turns, at) {
 
 /**
  * Check that Mustache can parse every string of the turns (D3), and that every `write.from`
- * asset exists beside the script (D5), so that neither fails a session after its first effect.
+ * asset is a regular file inside the script's directory (D5), so that neither fails a session
+ * after its first effect.
  *
  * @param {object[]} turns
  * @param {string} at the turns' path in the script, for the error
@@ -105,10 +107,31 @@ function checkTurns(turns, at, scriptDir, file) {
     } catch (error) {
       throw new ScriptError(`${file}: ${path}: ${error.message}`);
     }
-    if (turn.write?.from !== undefined && !existsSync(resolve(scriptDir, turn.write.from))) {
-      throw new ScriptError(`${file}: ${path}/write/from: asset not found: ${resolve(scriptDir, turn.write.from)}`);
+    if (turn.write?.from === undefined) continue;
+    try {
+      assetFile(scriptDir, turn.write.from);
+    } catch (error) {
+      throw new ScriptError(`${file}: ${path}/write/from: ${error.message}`);
     }
   }
+}
+
+/**
+ * The absolute path of a `write.from` asset (D5): a regular file inside the script's directory.
+ * The script's load checks every asset, and the `write` effect checks it again as it copies.
+ *
+ * @param {string} scriptDir
+ * @param {string} from the asset's path, relative to the script's directory
+ * @returns {string}
+ * @throws {ScriptError} when the path leaves the script's directory, or names no regular file
+ */
+export function assetFile(scriptDir, from) {
+  const asset = inside(scriptDir, from);
+  if (asset === null) throw new ScriptError(`asset ${from}: the path leaves the script's directory`);
+  if (!statSync(asset, { throwIfNoEntry: false })?.isFile()) {
+    throw new ScriptError(`asset not found: ${asset}: no regular file there`);
+  }
+  return asset;
 }
 
 /**
