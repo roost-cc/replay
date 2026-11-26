@@ -24,12 +24,22 @@ function repo() {
   git('add', '.');
   git('commit', '-q', '-m', 'init');
   const env = { REPLAY_SCRIPT: SCRIPT, REPLAY_STATE: tempDir(), HOME: home };
-  return { dir, git, run: (input) => replay([], { env, input, cwd: dir }) };
+  return { dir, git, run: (input, args = []) => replay(args, { env, input, cwd: dir }) };
 }
 
-test('a session writes a file from content and one from an asset, and commits them', () => {
+test('a session writes a file from content and one from an asset, commits them, and passes --schema', () => {
   const { dir, git, run } = repo();
-  const done = run('implement S-7');
+  const schema = join(tempDir(), 'result.schema.json');
+  writeFileSync(
+    schema,
+    JSON.stringify({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      required: ['outcome', 'id'],
+      properties: { outcome: { const: 'success' }, id: { pattern: '^S-\\d+$' } },
+    }),
+  );
+  const done = run('implement S-7', ['--schema', schema]);
   assert.equal(done.status, 0, done.stderr);
   assert.deepEqual(JSON.parse(done.stdout), { outcome: 'success', id: 'S-7' });
   assert.equal(git('log', '-1', '--format=%s'), 'feat: a (S-7)\n');
