@@ -86,6 +86,10 @@ const BAD_ASSETS = {
     mkdirSync(join(dir, 'folder'));
     return 'folder';
   },
+  'a path through a regular file': (dir) => {
+    writeFileSync(join(dir, 'file.txt'), 'file\n');
+    return 'file.txt/a.txt';
+  },
 };
 
 for (const [name, make] of Object.entries(BAD_ASSETS)) {

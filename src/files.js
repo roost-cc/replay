@@ -19,7 +19,7 @@ export function inside(root, path) {
   const target = resolve(root, path);
   if (!below(root, target)) return null;
   let existing = target;
-  while (lstatSync(existing, { throwIfNoEntry: false }) === undefined) existing = dirname(existing);
+  while (!exists(existing)) existing = dirname(existing);
   let real;
   try {
     real = realpathSync(existing);
@@ -28,6 +28,22 @@ export function inside(root, path) {
   }
   const realRoot = realpathSync(root);
   return real === realRoot || below(realRoot, real) ? target : null;
+}
+
+/**
+ * Whether something is at `path`, a symbolic link to nothing included. A path through a regular
+ * file (`file/x`) has nothing there.
+ *
+ * @param {string} path
+ */
+function exists(path) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
 }
 
 /**

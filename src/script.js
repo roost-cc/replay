@@ -144,10 +144,12 @@ function checkTurns(turns, at, scriptDir, file) {
 export function assetFile(scriptDir, from) {
   const asset = inside(scriptDir, from);
   if (asset === null) throw new ScriptError(`asset ${from}: the path leaves the script's directory`);
-  if (!statSync(asset, { throwIfNoEntry: false })?.isFile()) {
-    throw new ScriptError(`asset not found: ${asset}: no regular file there`);
+  try {
+    if (statSync(asset).isFile()) return asset;
+  } catch {
+    // Nothing there, or a path through a regular file (`file/x`).
   }
-  return asset;
+  throw new ScriptError(`asset not found: ${asset}: no regular file there`);
 }
 
 /**
