@@ -265,7 +265,9 @@ on purpose.
    answer and does not ask again.
 5. A session that already has its result writes the same result again on `--resume`, and runs
    no turn.
-6. `--resume` of an id that has no record exits `1`.
+6. `--resume` of an id that has no record exits `1`. So does a record that `replay` cannot
+   read, that is not a session record, or that names an entry, a turn or an answer that the
+   script does not have.
 
 Without `--session-id`, `replay` records no session, and the session cannot be resumed.
 

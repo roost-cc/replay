@@ -7,6 +7,22 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createFile, replaceFile } from './files.js';
+import { compile } from './schema.js';
+import { SessionError } from './session.js';
+
+/** The shape of a SessionRecord, checked when replay reads a record. */
+const checkRecord = compile({
+  type: 'object',
+  required: ['entry', 'vars', 'done', 'answers'],
+  additionalProperties: false,
+  properties: {
+    entry: { type: 'integer', minimum: 0 },
+    vars: { type: 'object', additionalProperties: { type: 'string' } },
+    done: { type: 'array', items: { type: 'string' } },
+    answers: { type: 'object', additionalProperties: { type: 'string' } },
+    result: { type: 'object' },
+  },
+});
 
 /**
  * The state root: `REPLAY_STATE` when set, else `$XDG_STATE_HOME/replay`
@@ -38,7 +54,8 @@ export function stateRoot(env) {
  *   session that could not start
  * @property {() => void} reset remove the script's state directory
  * @property {(id: string) => SessionRecord | null} readSession the session's record, or null
- *   when there is none
+ *   when there is none; it throws a SessionError when the record cannot be read or has not the
+ *   shape of a SessionRecord
  * @property {(id: string, record: SessionRecord) => boolean} createSession create the session's
  *   first record; returns false, and writes nothing, when the id already has a record
  * @property {(id: string, record: SessionRecord) => void} writeSession replace the session's
@@ -79,12 +96,22 @@ export function scriptState(scriptPath, env) {
       rmSync(dir, { recursive: true, force: true });
     },
     readSession(id) {
+      let text;
       try {
-        return JSON.parse(readFileSync(join(sessions, `${id}.json`), 'utf8'));
+        text = readFileSync(join(sessions, `${id}.json`), 'utf8');
       } catch (error) {
         if (error.code === 'ENOENT') return null;
-        throw error;
+        throw new SessionError(`session ${id}: cannot read its record: ${error.message}`);
       }
+      let record;
+      try {
+        record = JSON.parse(text);
+      } catch (error) {
+        throw new SessionError(`session ${id}: bad record: ${error.message}`);
+      }
+      const errors = checkRecord(record);
+      if (errors.length > 0) throw new SessionError(`session ${id}: bad record:\n  ${errors.join('\n  ')}`);
+      return record;
     },
     createSession(id, record) {
       mkdirSync(sessions, { recursive: true });

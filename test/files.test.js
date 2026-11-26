@@ -40,9 +40,10 @@ function files(dir) {
 test('concurrent_session_id_cannot_replace_live_record: createSession refuses an id that has a record', () => {
   const dir = tempDir();
   const state = scriptState('/script.yaml', { REPLAY_STATE: dir });
-  assert.equal(state.createSession('s1', { entry: 0 }), true);
-  assert.equal(state.createSession('s1', { entry: 1 }), false);
-  assert.deepEqual(state.readSession('s1'), { entry: 0 });
+  const record = (entry) => ({ entry, vars: {}, done: [], answers: {} });
+  assert.equal(state.createSession('s1', record(0)), true);
+  assert.equal(state.createSession('s1', record(1)), false);
+  assert.deepEqual(state.readSession('s1'), record(0));
   assert.deepEqual(files(dir), ['s1.json']);
 });
 

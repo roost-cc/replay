@@ -2,10 +2,11 @@
 // `--resume` and carries out no finished effect a second time.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
+import { scriptState } from '../src/state.js';
 import { replay, replayAsync, startReplay, tempDir, writeScript } from './helpers.js';
 
 /** A script, a fresh state directory and a working directory, and a run of replay in them. */
@@ -101,4 +102,72 @@ test('a turn that was running when replay was killed runs again on --resume', as
   assert.equal(resumed.status, 0, resumed.stderr);
   assert.deepEqual(JSON.parse(resumed.stdout), { ok: true });
   assert.equal(readFileSync(log, 'utf8'), 'started\nwaiting\nwaiting\n');
+});
+
+const RECORDED = `entries:
+  - match: go
+    turns:
+      - write: { path: a.txt, content: a }
+      - ask: { question: q, choices: { yes: [{ say: s }] } }
+      - result: { ok: true }
+`;
+
+/** A record that fits RECORDED, with `change` laid over it. */
+const record = (change) => JSON.stringify({ entry: 0, vars: {}, done: ['0'], answers: {}, ...change });
+
+/**
+ * The records that `--resume` must refuse, as the text of the record file, or null for a record
+ * file that cannot be read. Each exits 1 with a message and no stack trace, and runs no turn.
+ */
+const MALFORMED = {
+  'invalid JSON': '{',
+  'not an object': '[]',
+  'an entry out of range': record({ entry: 1 }),
+  'an entry that is not a whole number': record({ entry: '0' }),
+  'a negative entry': record({ entry: -1 }),
+  'no done': record({ done: undefined }),
+  'no answers': record({ answers: undefined }),
+  'no vars': record({ vars: undefined }),
+  'a done that is not a list': record({ done: '0' }),
+  'a var that is not a string': record({ vars: { id: 7 } }),
+  'a result that is not an object': record({ result: 'ok' }),
+  'an unknown field': record({ extra: 1 }),
+  'a finished turn that the entry has not': record({ done: ['9'] }),
+  'a finished turn in a branch that the ask has not': record({ done: ['1/no/0'] }),
+  'an answer that is not a choice': record({ answers: { 1: 'no' } }),
+  'an answer at a turn that is not an ask': record({ answers: { 0: 'yes' } }),
+  'an answer that is not a string': record({ answers: { 1: true } }),
+  'a record that cannot be read': null,
+};
+
+/** The sessions directory of a scenario's script, created. */
+function sessionsDir(env) {
+  const sessions = join(scriptState(realpathSync(env.REPLAY_SCRIPT), env).dir, 'sessions');
+  mkdirSync(sessions, { recursive: true });
+  return sessions;
+}
+
+for (const [name, text] of Object.entries(MALFORMED)) {
+  test(`read_session_rejects_malformed_record: ${name}`, () => {
+    const { env, cwd, run } = scenario(RECORDED);
+    const sessions = sessionsDir(env);
+    // A directory in place of the record file makes the read fail with EISDIR.
+    if (text === null) mkdirSync(join(sessions, 's1.json'));
+    else writeFileSync(join(sessions, 's1.json'), text);
+    const done = run('', ['--resume', 's1', '--interactive']);
+    assert.equal(done.status, 1, done.stderr);
+    assert.match(done.stderr, /^replay: session s1: (bad record|cannot read its record)/);
+    assert.doesNotMatch(done.stderr, /\n\s+at /);
+    assert.deepEqual(readdirSync(cwd), []);
+  });
+}
+
+test('read_session_rejects_malformed_record: a record that fits the script resumes', () => {
+  const { env, cwd, run } = scenario(
+    RECORDED.replace('ask: { question: q, choices: { yes: [{ say: s }] } }', 'say: s'),
+  );
+  writeFileSync(join(sessionsDir(env), 's1.json'), record({ vars: { id: 'S-1' } }));
+  const done = run('', ['--resume', 's1']);
+  assert.equal(done.status, 0, done.stderr);
+  assert.deepEqual(readdirSync(cwd), []);
 });

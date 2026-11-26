@@ -78,15 +78,31 @@ export function loadScript(file) {
  *
  * @param {object[]} turns
  * @param {string} at the turns' path in the script
- * @returns {Generator<[any, string]>} each turn and its path in the script
+ * @param {string} [inRecord] the turns' path in a session record (D8): '' for an entry's turns,
+ *   `<ask path>/<answer>` for an ask's branch
+ * @returns {Generator<[any, string, string]>} each turn, its path in the script, and its path
+ *   in a session record
  */
-function* allTurns(turns, at) {
+function* allTurns(turns, at, inRecord = '') {
   for (const [j, turn] of turns.entries()) {
-    yield [turn, `${at}/${j}`];
+    const path = inRecord === '' ? `${j}` : `${inRecord}/${j}`;
+    yield [turn, `${at}/${j}`, path];
     for (const [answer, branch] of Object.entries(turn.ask?.choices ?? {})) {
-      yield* allTurns(branch, `${at}/${j}/ask/choices/${answer}`);
+      yield* allTurns(branch, `${at}/${j}/ask/choices/${answer}`, `${path}/${answer}`);
     }
   }
+}
+
+/**
+ * The turns of an entry, at any depth, by their path in a session record (D8), for example `2`
+ * or `4/change/0`.
+ *
+ * @param {Script} script
+ * @param {number} index the entry's index
+ * @returns {Map<string, any>}
+ */
+export function turnsByPath(script, index) {
+  return new Map([...allTurns(script.entries[index].turns, '')].map(([turn, , path]) => [path, turn]));
 }
 
 /**

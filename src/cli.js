@@ -6,7 +6,7 @@ import { capacity } from './capacity.js';
 import { openTerminal } from './interactive.js';
 import { pickEntry } from './match.js';
 import { loadResultSchema, writeResult } from './result.js';
-import { checkHeadless, loadScript, ScriptError, scriptPath } from './script.js';
+import { checkHeadless, loadScript, ScriptError, scriptPath, turnsByPath } from './script.js';
 import { runTurns, SessionError } from './session.js';
 import { scriptState } from './state.js';
 
@@ -119,7 +119,7 @@ async function run(script, state, values, io) {
   let record;
   let release = () => {};
   if (values.resume !== undefined) {
-    record = resumed(state, values.resume);
+    record = resumed(script, state, values.resume);
   } else {
     let use;
     ({ record, use } = await started(script, state, io));
@@ -184,15 +184,39 @@ async function started(script, state, io) {
 /**
  * A resumed session: its record. The prompt on stdin is not read.
  *
+ * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state
  * @param {string} id
  * @returns {import('./state.js').SessionRecord}
- * @throws {SessionError} when no session has that id
+ * @throws {SessionError} when no session has that id, or its record does not fit the script
  */
-function resumed(state, id) {
+function resumed(script, state, id) {
   const record = state.readSession(id);
   if (record === null) throw new SessionError(`no session with the id ${id}`);
+  const problem = misfit(script, record);
+  if (problem !== undefined) throw new SessionError(`session ${id}: bad record: ${problem}`);
   return record;
+}
+
+/**
+ * How a session record does not fit the script: an entry that the script does not have, a
+ * finished turn that the entry does not have, or an answer that is not a choice of its `ask`.
+ *
+ * @param {import('./script.js').Script} script
+ * @param {import('./state.js').SessionRecord} record
+ * @returns {string | undefined} the first misfit, or undefined when the record fits
+ */
+function misfit(script, record) {
+  if (record.entry >= script.entries.length) return `the script has no entry ${record.entry}`;
+  const turns = turnsByPath(script, record.entry);
+  const path = record.done.find((done) => !turns.has(done));
+  if (path !== undefined) return `entry ${record.entry} has no turn ${path}`;
+  for (const [at, answer] of Object.entries(record.answers)) {
+    if (!Object.hasOwn(turns.get(at)?.ask?.choices ?? {}, answer)) {
+      return `the answer ${JSON.stringify(answer)} at ${at} is not a choice of an ask`;
+    }
+  }
+  return undefined;
 }
 
 /**
