@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import YAML from 'yaml';
 import { compile } from '../src/schema.js';
-import { README_EXAMPLE } from './helpers.js';
+import { README_EXAMPLE, replay, tempDir, writeScript } from './helpers.js';
 
 const checkScript = compile(JSON.parse(readFileSync(new URL('../schema/script.schema.json', import.meta.url), 'utf8')));
 
@@ -87,3 +88,36 @@ test('compile uses the draft that $schema names', () => {
   assert.deepEqual(draft2020([1]), ['/0: must be string']);
   assert.deepEqual(draft07([1]), []);
 });
+
+/**
+ * Each draft that `$schema` can name, with a property `n` that uses a keyword of that draft, so
+ * that another draft's ajv would refuse the schema or check `n` another way. With `n: 5` the
+ * result fails, and with `n: 4` it passes.
+ */
+const DRAFTS = {
+  'draft-04': ['http://json-schema.org/draft-04/schema#', { maximum: 5, exclusiveMaximum: true }],
+  'draft-06': ['http://json-schema.org/draft-06/schema#', { exclusiveMaximum: 5 }],
+  'draft-07': ['http://json-schema.org/draft-07/schema#', { if: { const: 5 }, then: false }],
+  '2019-09': ['https://json-schema.org/draft/2019-09/schema', { not: { const: 5 }, $anchor: 'n' }],
+  '2020-12': ['https://json-schema.org/draft/2020-12/schema', { not: { const: 5 }, $dynamicAnchor: 'n' }],
+  'no $schema': [undefined, { if: { const: 5 }, then: false }],
+};
+
+for (const [name, [$schema, n]] of Object.entries(DRAFTS)) {
+  test(`result-schema-uses-declared-draft-04-and-06: ${name}`, () => {
+    const schema = { $schema, type: 'object', properties: { n: { type: 'number', ...n } } };
+    const dir = tempDir();
+    writeFileSync(join(dir, 'result.schema.json'), JSON.stringify(schema));
+    for (const [value, status] of [
+      [4, 0],
+      [5, 1],
+    ]) {
+      const script = writeScript(`entries:\n  - match: x\n    turns: [{ result: { n: ${value} } }]\n`);
+      const done = replay(['--script', script, '--schema', join(dir, 'result.schema.json')], {
+        env: { REPLAY_STATE: tempDir() },
+        input: 'x',
+      });
+      assert.equal(done.status, status, `n: ${value}\n${done.stderr}`);
+    }
+  });
+}
