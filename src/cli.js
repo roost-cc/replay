@@ -109,7 +109,12 @@ async function run(script, state, values, io) {
   const prompt = await text(io.stdin);
   const { index, groups } = pickEntry(script, prompt, state);
   const vars = { ...groups, script_dir: script.script_dir };
-  const { result } = await runTurns(script.entries[index].turns, { vars, say: io.stderr });
+  const { result } = await runTurns(script.entries[index].turns, {
+    vars,
+    say: io.stderr,
+    cwd: process.cwd(),
+    env: io.env,
+  });
   if (result === undefined) throw new SessionError(`entry ${index} ended with no result`);
   writeResult(result, { check, file: values.result, stdout: io.stdout });
   return EXIT.ok;

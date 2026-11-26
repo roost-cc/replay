@@ -35,12 +35,12 @@ const BIN = new URL('../bin/replay.js', import.meta.url).pathname;
  * Run bin/replay.js as a child process, as a caller does.
  *
  * @param {string[]} args
- * @param {{env?: NodeJS.ProcessEnv, input?: string}} [options] `env` replaces the whole
- *   environment except PATH
+ * @param {{env?: NodeJS.ProcessEnv, input?: string, cwd?: string}} [options] `env` replaces the
+ *   whole environment except PATH; `cwd` is the working directory
  * @returns {{status: number | null, stdout: string, stderr: string}}
  */
-export function replay(args, { env = {}, input = '' } = {}) {
-  return spawnSync(process.execPath, [BIN, ...args], { env: childEnv(env), input, encoding: 'utf8' });
+export function replay(args, { env = {}, input = '', cwd } = {}) {
+  return spawnSync(process.execPath, [BIN, ...args], { env: childEnv(env), input, cwd, encoding: 'utf8' });
 }
 
 /**

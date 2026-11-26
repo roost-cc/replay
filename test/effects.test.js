@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { run, write } from '../src/effects.js';
+import { ScriptError } from '../src/script.js';
+import { SessionError } from '../src/session.js';
+import { tempDir } from './helpers.js';
+
+/** A context with a new working directory and a script directory that holds one asset. */
+function context() {
+  const scriptDir = tempDir();
+  writeFileSync(join(scriptDir, 'asset.bin'), Buffer.from([0, 255, 10, 123, 123]));
+  return { vars: { script_dir: scriptDir }, cwd: tempDir(), env: { PATH: process.env.PATH } };
+}
+
+test('write creates parent directories and replaces a whole file', () => {
+  const ctx = context();
+  write({ path: 'a/b/c.txt', content: 'one\ntwo\n' }, ctx);
+  write({ path: 'a/b/c.txt', content: 'three\n' }, ctx);
+  assert.equal(readFileSync(join(ctx.cwd, 'a/b/c.txt'), 'utf8'), 'three\n');
+});
+
+test('write.from copies an asset byte for byte', () => {
+  const ctx = context();
+  write({ path: 'x/copy.bin', from: 'asset.bin' }, ctx);
+  assert.deepEqual(readFileSync(join(ctx.cwd, 'x/copy.bin')), Buffer.from([0, 255, 10, 123, 123]));
+});
+
+test('a write path that leaves the working directory is a script error', () => {
+  const ctx = context();
+  for (const path of ['../out.txt', 'a/../../out.txt', '/tmp/out.txt', '.']) {
+    assert.throws(() => write({ path, content: 'x' }, ctx), ScriptError, path);
+  }
+  assert.equal(existsSync(join(ctx.cwd, '..', 'out.txt')), false);
+});
+
+test('run accepts the expected exit code', () => {
+  const ctx = context();
+  run(['sh', '-c', 'exit 0'], 0, ctx);
+  run(['sh', '-c', 'exit 1'], 1, ctx);
+});
+
+test('run fails with the command and the last 20 lines of its stderr', () => {
+  const ctx = context();
+  const script = 'for i in $(seq 1 25); do echo "line $i" >&2; done; exit 4';
+  assert.throws(
+    () => run(['sh', '-c', script], 0, ctx),
+    (error) => {
+      assert.ok(error instanceof SessionError);
+      const lines = error.message.split('\n');
+      assert.equal(lines[0], `run: ${JSON.stringify(['sh', '-c', script])} exited 4, expected 0`);
+      assert.deepEqual(
+        lines.slice(1),
+        Array.from({ length: 20 }, (_, i) => `line ${i + 6}`),
+      );
+      return true;
+    },
+  );
+});
+
+test('run fails when the command does not exist', () => {
+  assert.throws(() => run(['replay-no-such-command'], 0, context()), SessionError);
+});
+
+test('run uses the working directory and the environment of the context', () => {
+  const ctx = { ...context(), env: { PATH: process.env.PATH, WHO: 'replay' } };
+  run(['sh', '-c', 'printf %s "$WHO" > who.txt'], 0, ctx);
+  assert.equal(readFileSync(join(ctx.cwd, 'who.txt'), 'utf8'), 'replay');
+});

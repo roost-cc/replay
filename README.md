@@ -91,9 +91,8 @@ entries:
     of the chosen answer.
   - `exit: <code>` ends the session with that exit code and no result.
   - `result: <object>` is the result that the session returns.
-- An **asset** is a file beside the script, named by a path relative to the script's
-  directory. `write.from` copies an asset byte for byte. If a `write.from` asset does not
-  exist, `replay` exits `2` when it loads the script.
+- An **asset** is a file beside the script. [Effects](#effects) says how `write` and `run` use
+  assets.
 - Every string in a turn goes through Mustache, with HTML escaping off. The variables are the
   named groups of the entry's `match`, and `script_dir`, the absolute directory of the script.
   A `run` argument names an asset as `{{script_dir}}/<file>`. For example, with
@@ -101,6 +100,43 @@ entries:
   `'Implementing {{id}} & more.'` becomes `Implementing S-7 & more.`.
 - In a headless session, `say` prints its text to stderr, so a test log shows what the scripted
   agent said. stdout carries only the result.
+
+## Effects
+
+`replay` carries out an entry's effects in order, in its own working directory: the directory
+that its caller starts it in.
+
+- **`write: { path, content }`** creates or replaces the whole file at `path`, with `content`.
+  **`write: { path, from }`** does the same with a copy of an asset. `path` is relative to the
+  working directory, and `replay` creates the parent directories it needs. If `path` leaves the
+  working directory (for example `../x` or `/tmp/x`), `replay` exits `2`.
+- **`run: [argv…]`** runs a command with no shell, in the working directory and with
+  `replay`'s own environment. The command gets no stdin, and `replay` keeps its output off its
+  own stdout. An argument such as `$HOME` reaches the command as that literal text. A pipe or a
+  redirect needs an explicit shell: `[sh, -c, "sort a.txt | uniq > b.txt"]`.
+- **`expect`** (default `0`) is the exit code that a `run` command must end with. If the
+  command ends with another code, or cannot start, `replay` prints the command and the last 20
+  lines of its stderr, and exits `1`.
+
+A commit is a `run` of `git`, and a call to another program is a `run` of that program:
+
+```yaml
+- write: { path: src/a.js, content: "export const a = 1;\n" }
+- run: [git, add, .]
+- run: [git, commit, -m, 'feat: a']
+```
+
+**Assets.** An asset is a file beside the script, named by a path relative to the script's
+directory.
+
+- `write.from` copies an asset into the working directory byte for byte. Mustache does not
+  render the asset's content.
+- A `run` argument names an asset as `{{script_dir}}/<file>`. For example, a patch beside the
+  script is applied with `run: [patch, -p1, -i, '{{script_dir}}/fix.patch']`, and no patch file
+  is left in the working directory.
+- If a `write.from` asset does not exist, `replay` exits `2` when it loads the script. A path
+  inside a `run` argument is only text to `replay`, so the command that reads it reports a
+  missing file.
 
 ## Matching a prompt to an entry
 
