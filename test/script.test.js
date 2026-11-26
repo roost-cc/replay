@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { assetFile, loadScript, ScriptError, scriptPath } from '../src/script.js';
@@ -121,6 +121,25 @@ for (const [name, make] of Object.entries(BAD_ASSETS)) {
       assert.deepEqual(readdirSync(cwd), []);
     });
   }
+}
+
+for (const [prompt, status, copied] of [
+  ['b', 0, 'asset b\n'], // the rendered asset exists
+  ['gone', 2, undefined], // the rendered asset does not exist
+  ['../out', 2, undefined], // the rendered path leaves the script's directory
+]) {
+  test(`write-from-renders-a-match-variable: the prompt ${prompt} exits ${status}`, () => {
+    const file = writeScript(
+      "entries:\n  - match: '^(?<id>.+)$'\n    turns:\n      - write: { path: a.txt, from: '{{id}}.js' }\n      - result: {}\n",
+      { 'b.js': 'asset b\n' },
+    );
+    loadScript(file); // the load does not check a `from` with a match variable
+    const cwd = tempDir();
+    const done = replay(['--script', file], { env: { REPLAY_STATE: tempDir() }, input: prompt, cwd });
+    assert.equal(done.status, status, done.stderr);
+    if (copied === undefined) assert.deepEqual(readdirSync(cwd), []);
+    else assert.equal(readFileSync(join(cwd, 'a.txt'), 'utf8'), copied);
+  });
 }
 
 test('scriptPath prefers --script, falls back to REPLAY_SCRIPT, and refuses neither', () => {

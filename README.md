@@ -138,7 +138,9 @@ directory.
   is left in the working directory.
 - A `write.from` asset must be a regular file inside the script's directory. If it does not
   exist, is a directory, or its path is absolute or leaves the directory as text or through a
-  symbolic link, `replay` exits `2` when it loads the script, before any effect. A path
+  symbolic link, `replay` exits `2` when it loads the script, before any effect. A `from`
+  that holds a match variable (`from: '{{id}}.js'`) names its asset only when it is rendered,
+  so `replay` checks that asset when the `write` runs, and exits `2` there. A path
   inside a `run` argument is only text to `replay`, so the command that reads it reports a
   missing file.
 

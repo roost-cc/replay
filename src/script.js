@@ -123,7 +123,8 @@ function checkTurns(turns, at, scriptDir, file) {
     } catch (error) {
       throw new ScriptError(`${file}: ${path}: ${error.message}`);
     }
-    if (turn.write?.from === undefined) continue;
+    // A `from` with a match variable names its asset only once it is rendered, as it is copied.
+    if (turn.write?.from === undefined || turn.write.from.includes('{{')) continue;
     try {
       assetFile(scriptDir, turn.write.from);
     } catch (error) {
@@ -134,7 +135,8 @@ function checkTurns(turns, at, scriptDir, file) {
 
 /**
  * The absolute path of a `write.from` asset (D5): a regular file inside the script's directory.
- * The script's load checks every asset, and the `write` effect checks it again as it copies.
+ * The script's load checks every asset with no match variable, and the `write` effect checks the
+ * rendered asset as it copies.
  *
  * @param {string} scriptDir
  * @param {string} from the asset's path, relative to the script's directory
