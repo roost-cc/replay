@@ -41,7 +41,10 @@ export function compile(schema) {
     throw new Error(`$schema ${JSON.stringify(schema.$schema)} names no draft that replay knows`);
   }
   const [id, newAjv] = AJV_BY_DRAFT[draft];
-  const validate = newAjv({ allErrors: true, strict: false }).compile({ ...schema, $schema: id });
+  // A schema with no `$schema` (also `true` or `false`) is compiled as it is.
+  const validate = newAjv({ allErrors: true, strict: false }).compile(
+    schema.$schema === undefined ? schema : { ...schema, $schema: id },
+  );
   return (data) => (validate(data) ? [] : validate.errors.map(formatError));
 }
 

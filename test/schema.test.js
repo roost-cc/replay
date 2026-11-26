@@ -89,6 +89,11 @@ test('compile uses the draft that $schema names', () => {
   assert.deepEqual(draft07([1]), []);
 });
 
+test('result-schema-declared-draft-id-variants: a boolean schema keeps its meaning', () => {
+  assert.deepEqual(compile(true)({ n: 1 }), []);
+  assert.deepEqual(compile(false)({ n: 1 }), ['/: boolean schema is false']);
+});
+
 /**
  * Each draft that `$schema` can name, with a property `n` that uses a keyword of that draft, so
  * that another draft's ajv would refuse the schema or check `n` another way. With `n: 5` the
