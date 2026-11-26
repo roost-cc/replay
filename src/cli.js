@@ -100,8 +100,9 @@ function isFsError(error) {
 /**
  * A session: read the prompt, pick the entry, run its turns, and write the result. With
  * `--interactive`, `say` and `ask` use the terminal; without it, an entry that holds an `ask`
- * exits 2 before its first turn (D7). With `--session-id`, record the session after each turn; with `--resume`, continue a recorded
- * session after its last finished turn, in place of matching the prompt (D8).
+ * exits 2 before its first turn (D7). With `--session-id`, record the session after each turn;
+ * with `--resume`, continue a recorded session after its last finished turn, in place of
+ * matching the prompt (D8).
  *
  * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state
