@@ -34,6 +34,8 @@ export function stateRoot(env) {
  * @property {string} dir the script's own state directory
  * @property {(entry: number, times: number) => number | null} claimUse claim the first free use
  *   of an entry; returns the use's number, or null when the entry is used up
+ * @property {(entry: number, use: number) => void} releaseUse give back a claimed use, for a
+ *   session that could not start
  * @property {() => void} reset remove the script's state directory
  * @property {(id: string) => SessionRecord | null} readSession the session's record, or null
  *   when there is none
@@ -69,6 +71,9 @@ export function scriptState(scriptPath, env) {
         }
       }
       return null;
+    },
+    releaseUse(entry, use) {
+      rmSync(join(uses, `${entry}.${use}`), { force: true });
     },
     reset() {
       rmSync(dir, { recursive: true, force: true });

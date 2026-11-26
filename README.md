@@ -154,6 +154,10 @@ directory.
 So two prompts that match one pattern get the first and then the second entry with that
 pattern, and an entry with `times: 2` answers both.
 
+A session spends its use only when it gets to its first turn. If it cannot start, `replay`
+gives the use back before it exits. For example, an entry with an `ask` in a headless session,
+`--interactive` with no terminal, or a `--session-id` whose record `replay` cannot create.
+
 ## State
 
 The used-up counts and the [session records](#sessions-and-resume) last across `replay` runs,

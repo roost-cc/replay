@@ -17,8 +17,8 @@ function setup(entries) {
 
 test('entries answer in file order, each once by default, with the named groups', () => {
   const { script, state } = setup([{ match: 'implement (?<id>S-\\d+)' }, { match: 'implement' }]);
-  assert.deepEqual(pickEntry(script, 'implement S-1 now', state), { index: 0, groups: { id: 'S-1' } });
-  assert.deepEqual(pickEntry(script, 'implement S-2 now', state), { index: 1, groups: {} });
+  assert.deepEqual(pickEntry(script, 'implement S-1 now', state), { index: 0, use: 0, groups: { id: 'S-1' } });
+  assert.deepEqual(pickEntry(script, 'implement S-2 now', state), { index: 1, use: 0, groups: {} });
 });
 
 test('an entry with times: 2 answers two prompts', () => {

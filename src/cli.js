@@ -117,20 +117,34 @@ async function run(script, state, values, io) {
     if (id !== undefined) state.writeSession(id, changed);
   };
   let record;
+  let release = () => {};
   if (values.resume !== undefined) {
     record = resumed(state, values.resume);
   } else {
-    record = await started(script, state, io);
+    let use;
+    ({ record, use } = await started(script, state, io));
+    release = () => state.releaseUse(record.entry, use);
+  }
+  // Check that the session can start before its first turn. A new session that cannot start
+  // gives its use back, so a use is spent only by a session that ran a turn (D4).
+  let terminal;
+  try {
+    if (record.result === undefined) {
+      if (!values.interactive) checkHeadless(script, record.entry);
+      // Interactive: stdin is read (or, on a resume, ignored), so talk on the terminal (D7).
+      terminal = values.interactive ? openTerminal() : { say: io.stderr, close() {} };
+    }
     // Before the first turn, so that a session cut off in it can be resumed. The create fails
     // when the id has a record, so that no session replaces another's record.
-    if (id !== undefined && !state.createSession(id, record)) {
+    if (values.resume === undefined && id !== undefined && !state.createSession(id, record)) {
       throw new SessionError(`a session with the id ${id} exists`);
     }
+  } catch (error) {
+    terminal?.close();
+    release();
+    throw error;
   }
-  if (record.result === undefined) {
-    if (!values.interactive) checkHeadless(script, record.entry);
-    // Interactive: stdin is read (or, on a resume, ignored), so talk on the terminal (D7).
-    const terminal = values.interactive ? openTerminal() : { say: io.stderr, close() {} };
+  if (terminal !== undefined) {
     let exit;
     try {
       ({ exit } = await runTurns(script.entries[record.entry].turns, {
@@ -158,12 +172,13 @@ async function run(script, state, values, io) {
  * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state
  * @param {Io} io
- * @returns {Promise<import('./state.js').SessionRecord>}
+ * @returns {Promise<{record: import('./state.js').SessionRecord, use: number}>} the session's
+ *   record, and the number of the use that it claimed
  * @throws {SessionError} when no entry matches
  */
 async function started(script, state, io) {
-  const { index, groups } = pickEntry(script, await text(io.stdin), state);
-  return { entry: index, vars: groups, done: [], answers: {} };
+  const { index, use, groups } = pickEntry(script, await text(io.stdin), state);
+  return { record: { entry: index, vars: groups, done: [], answers: {} }, use };
 }
 
 /**
