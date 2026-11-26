@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import YAML from 'yaml';
+import { compile } from '../src/schema.js';
+import { README_EXAMPLE } from './helpers.js';
+
+const checkScript = compile(JSON.parse(readFileSync(new URL('../schema/script.schema.json', import.meta.url), 'utf8')));
+
+/** A script with one entry whose only turn is `turn`. */
+const withTurn = (turn) => ({ entries: [{ match: 'x', turns: [turn] }] });
+
+test('the script schema accepts the README example', () => {
+  assert.deepEqual(checkScript(YAML.parse(README_EXAMPLE)), []);
+});
+
+test('the script schema accepts each kind of turn on its own', () => {
+  for (const turn of [
+    { say: 'hi' },
+    { write: { path: 'a', content: '' } },
+    { write: { path: 'a', from: 'b' } },
+    { run: ['true'] },
+    { run: ['true'], expect: 1 },
+    { ask: { question: 'q', choices: { a: [{ say: 'x' }] } } },
+    { exit: 3 },
+    { result: { outcome: 'success' } },
+  ]) {
+    assert.deepEqual(checkScript(withTurn(turn)), [], JSON.stringify(turn));
+  }
+});
+
+test('the script schema rejects a turn with two keys', () => {
+  const errors = checkScript(withTurn({ say: 'hi', exit: 0 }));
+  assert.ok(
+    errors.some((e) => e.startsWith('/entries/0/turns/0: must match exactly one schema')),
+    errors.join('\n'),
+  );
+});
+
+test('the script schema rejects a turn with no key', () => {
+  assert.notDeepEqual(checkScript(withTurn({})), []);
+});
+
+test('the script schema rejects expect without run', () => {
+  assert.notDeepEqual(checkScript(withTurn({ say: 'hi', expect: 0 })), []);
+});
+
+test('the script schema rejects content with from', () => {
+  const errors = checkScript(withTurn({ write: { path: 'a', content: '', from: 'b' } }));
+  assert.ok(
+    errors.some((e) => e.startsWith('/entries/0/turns/0/write: must match exactly one schema')),
+    errors.join('\n'),
+  );
+});
+
+test('the script schema rejects unknown keys at every level', () => {
+  const cases = [
+    [{ entries: [], extra: 1 }, "/: must NOT have additional properties 'extra'"],
+    [
+      { entries: [{ match: 'x', turns: [{ say: 'a' }], extra: 1 }] },
+      "/entries/0: must NOT have additional properties 'extra'",
+    ],
+    [withTurn({ say: 'a', extra: 1 }), "/entries/0/turns/0: must NOT have additional properties 'extra'"],
+    [
+      withTurn({ write: { path: 'a', content: '', mode: 1 } }),
+      "/entries/0/turns/0/write: must NOT have additional properties 'mode'",
+    ],
+    [
+      { capacity: { available: true, extra: 1 }, entries: [] },
+      "/capacity: must NOT have additional properties 'extra'",
+    ],
+  ];
+  for (const [script, error] of cases) assert.ok(checkScript(script).includes(error), error);
+});
+
+test('the script schema rejects a missing match, an empty run and an ask with no choices', () => {
+  assert.notDeepEqual(checkScript({ entries: [{ turns: [{ say: 'a' }] }] }), []);
+  assert.notDeepEqual(checkScript(withTurn({ run: [] })), []);
+  assert.notDeepEqual(checkScript(withTurn({ ask: { question: 'q', choices: {} } })), []);
+});
+
+test('compile uses the draft that $schema names', () => {
+  // prefixItems is a 2020-12 keyword; draft-07 ignores it.
+  const schema = { type: 'array', prefixItems: [{ type: 'string' }] };
+  const draft2020 = compile({ $schema: 'https://json-schema.org/draft/2020-12/schema', ...schema });
+  const draft07 = compile({ $schema: 'http://json-schema.org/draft-07/schema#', ...schema });
+  assert.deepEqual(draft2020([1]), ['/0: must be string']);
+  assert.deepEqual(draft07([1]), []);
+});

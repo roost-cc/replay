@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/roost-cc/replay/schema/script.schema.json",
+  "title": "replay script",
+  "description": "A scripted scenario: the entries that answer prompts, and an optional capacity report.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "capacity": {
+      "description": "What `replay capacity` reports for this script.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["available"],
+      "properties": {
+        "available": { "type": "boolean" },
+        "resets_at": { "type": ["string", "null"] },
+        "message": { "type": ["string", "null"] }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["match", "turns"],
+      "properties": {
+        "match": {
+          "description": "A JavaScript regular expression, tested against the whole prompt.",
+          "type": "string"
+        },
+        "times": {
+          "description": "How many prompts the entry answers.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "turns": { "$ref": "#/$defs/turns" }
+      }
+    },
+    "turns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/turn" }
+    },
+    "turn": {
+      "description": "Exactly one of say, write, run (with an optional expect), ask, exit or result.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "say": { "type": "string" },
+        "write": { "$ref": "#/$defs/write" },
+        "run": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "expect": { "type": "integer" },
+        "ask": { "$ref": "#/$defs/ask" },
+        "exit": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "result": { "type": "object" }
+      },
+      "dependentRequired": { "expect": ["run"] },
+      "oneOf": [
+        { "required": ["say"] },
+        { "required": ["write"] },
+        { "required": ["run"] },
+        { "required": ["ask"] },
+        { "required": ["exit"] },
+        { "required": ["result"] }
+      ]
+    },
+    "write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "content": { "type": "string" },
+        "from": {
+          "description": "An asset: a path relative to the script's directory.",
+          "type": "string"
+        }
+      },
+      "oneOf": [{ "required": ["content"] }, { "required": ["from"] }]
+    },
+    "ask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "choices"],
+      "properties": {
+        "question": { "type": "string" },
+        "choices": {
+          "description": "Each answer the question accepts, and the turns of its branch.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/turns" }
+        }
+      }
+    }
+  }
+}

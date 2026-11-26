@@ -1,0 +1,39 @@
+# replay's dictionary
+#
+# The words this repo uses for replay's own concepts, one meaning each, in code, comments, docs
+# and commits. A term here overrides the same term in the shop's dictionaries.
+#
+# Each entry:
+#   term     the word to use
+#   meaning  what it means, in one or two plain sentences
+#   avoid    words not to use for this meaning
+#   decided  where the term was set
+
+entries:
+  - term: script
+    meaning: >-
+      One YAML file that describes one scenario, such as one flow test or one tutorial chapter.
+      It holds the entries and an optional capacity report, and schema/script.schema.json
+      defines it.
+    avoid: [recording, scenario file, fixture, model]
+    decided: F-147 D2 and D3
+
+  - term: entry
+    meaning: >-
+      One answer in a script: a match regular expression, the number of prompts it answers
+      (times), and its turns.
+    avoid: [rule, case, response]
+    decided: F-147 D3 and D4
+
+  - term: turn
+    meaning: >-
+      One step of an entry: exactly one of say, write, run, ask, exit or result.
+    avoid: [action, command]
+    decided: F-147 D3
+
+  - term: asset
+    meaning: >-
+      A file beside a script, named by a path relative to the script's directory, for example a
+      patch file. write.from copies one into the working directory.
+    avoid: [fixture, attachment, resource]
+    decided: F-147 D5

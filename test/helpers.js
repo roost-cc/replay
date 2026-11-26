@@ -1,0 +1,48 @@
+// Shared test helpers: scripts in temporary directories, the README's example script, and a
+// run of the replay program.
+
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/**
+ * Write a script, and any assets beside it, to a new temporary directory.
+ *
+ * @param {string} text the script's YAML
+ * @param {Record<string, string>} [assets] file name → content, beside the script
+ * @returns {string} the script's path
+ */
+export function writeScript(text, assets = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'replay-test-'));
+  for (const [name, content] of Object.entries(assets)) writeFileSync(join(dir, name), content);
+  const path = join(dir, 'script.yaml');
+  writeFileSync(path, text);
+  return path;
+}
+
+/** The first `yaml` block of README.md: the script format's example (F-147 D3). */
+export const README_EXAMPLE = /```yaml\n([\s\S]*?)```/.exec(
+  readFileSync(new URL('../README.md', import.meta.url), 'utf8'),
+)[1];
+
+/** The assets that README_EXAMPLE names. */
+export const README_ASSETS = { 'b.js': 'export const b = 2;\n' };
+
+const BIN = new URL('../bin/replay.js', import.meta.url).pathname;
+
+/**
+ * Run bin/replay.js as a child process, as a caller does.
+ *
+ * @param {string[]} args
+ * @param {{env?: NodeJS.ProcessEnv, input?: string}} [options] `env` replaces the whole
+ *   environment except PATH
+ * @returns {{status: number | null, stdout: string, stderr: string}}
+ */
+export function replay(args, { env = {}, input = '' } = {}) {
+  return spawnSync(process.execPath, [BIN, ...args], {
+    env: { PATH: process.env.PATH, ...env },
+    input,
+    encoding: 'utf8',
+  });
+}
