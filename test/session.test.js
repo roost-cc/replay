@@ -39,11 +39,82 @@ test('runTurns renders write and run, and run checks expect', async () => {
   await assert.rejects(runTurns([{ run: ['sh', '-c', 'exit 3'] }], ctx), SessionError);
 });
 
-test('a turn kind that is not built yet fails the session', async () => {
-  await assert.rejects(
-    runTurns([{ ask: { question: 'q', choices: { a: [{ say: 'x' }] } } }], { vars, say: new PassThrough() }),
-    SessionError,
-  );
+/**
+ * A context whose `ask` gives the answers in order and notes each question it was asked.
+ *
+ * @param {string[]} answers
+ * @param {object} [more] more of the context
+ */
+function asking(answers, more = {}) {
+  /** @type {string[]} */
+  const asked = [];
+  const say = new PassThrough();
+  let text = '';
+  say.on('data', (chunk) => (text += chunk));
+  const ctx = {
+    vars,
+    say,
+    ask: async (question, choices) => {
+      asked.push(`${question} [${choices.join('/')}]`);
+      return answers.shift();
+    },
+    ...more,
+  };
+  return { ctx, asked, said: () => text };
+}
+
+test('an ask runs the branch of the answer, renders its question, and stops at its result', async () => {
+  const { ctx, asked, said } = asking(['yes']);
+  const turns = [
+    {
+      ask: { question: 'Go {{who}}?', choices: { yes: [{ say: 'y {{who}}' }, { result: { a: '{{who}}' } }], no: [] } },
+    },
+    { say: 'never' },
+  ];
+  assert.deepEqual(await runTurns(turns, ctx), { result: { a: 'a & b' } });
+  assert.deepEqual(asked, ['Go a & b? [yes/no]']);
+  assert.equal(said(), 'y a & b\n');
+});
+
+test('a branch with no result goes on after the ask, and a nested ask works', async () => {
+  const { ctx, asked, said } = asking(['change', 'b']);
+  const turns = [
+    {
+      ask: {
+        question: 'q1',
+        choices: {
+          yes: [{ result: { a: 1 } }],
+          change: [{ say: 'changing' }, { ask: { question: 'q2', choices: { a: [{ say: 'a' }], b: [{ say: 'b' }] } } }],
+        },
+      },
+    },
+    { say: 'after' },
+    { result: { done: true } },
+  ];
+  assert.deepEqual(await runTurns(turns, ctx), { result: { done: true } });
+  assert.deepEqual(asked, ['q1 [yes/change]', 'q2 [a/b]']);
+  assert.equal(said(), 'changing\nb\nafter\n');
+});
+
+test('an exit inside a branch resumes in the branch, with the recorded answer', async () => {
+  const turns = [
+    { say: 'one' },
+    { ask: { question: 'q', choices: { go: [{ say: 'in' }, { exit: 3 }, { say: 'rest' }], stop: [] } } },
+    { result: { ok: true } },
+  ];
+  const record = { entry: 0, vars: {}, done: [], answers: {} };
+  const first = asking(['go'], { record, save: () => {} });
+  assert.deepEqual(await runTurns(turns, first.ctx), { exit: 3 });
+  assert.equal(first.said(), 'one\nin\n');
+  assert.deepEqual(record.answers, { 1: 'go' });
+  // The ask is not finished: its branch stopped at the exit.
+  assert.deepEqual(record.done, ['0', '1/go/0', '1/go/1']);
+
+  const second = asking([], { record, save: () => {} });
+  assert.deepEqual(await runTurns(turns, second.ctx), { result: { ok: true } });
+  assert.deepEqual(second.asked, []);
+  assert.equal(second.said(), 'rest\n');
+  assert.deepEqual(record.done, ['0', '1/go/0', '1/go/1', '1/go/2', '1', '2']);
 });
 
 test('an exit turn ends the session with its code, and a resume goes on after it', async () => {

@@ -88,7 +88,7 @@ entries:
   - `run: [argv…]` runs a command with no shell. `expect` (default `0`) is the exit code the
     command must end with.
   - `ask: { question, choices }` asks a question in an interactive session and runs the turns
-    of the chosen answer.
+    of the chosen answer. [Interactive sessions](#interactive-sessions) says more.
   - `exit: <code>` ends the session with that exit code and no result.
   - `result: <object>` is the result that the session returns.
 - An **asset** is a file beside the script. [Effects](#effects) says how `write` and `run` use
@@ -188,6 +188,53 @@ reader can do the chapter again.
    `1`.
 5. If an entry's turns end with no `result`, `replay` exits `1`.
 
+## Interactive sessions
+
+With `--interactive`, `replay` talks on the terminal: it prints `say` messages, asks questions
+and branches on the answers. A tutorial uses it to show what an agent says and asks.
+
+- **The terminal.** The prompt still arrives on stdin. `replay` reads stdin to its end, then
+  opens `/dev/tty`, the process's terminal, for its messages and questions. If the process has
+  no terminal, `replay` exits `1`. `--result <file>` is where the result goes; without it, the
+  result goes to stdout.
+- **`say: <text>`** prints the text on the terminal. In a headless session it goes to stderr.
+- **`ask: { question, choices }`**:
+  1. `replay` prints the question and the answers it accepts, the keys of `choices`:
+     `Approve the story cut? [yes/change]`.
+  2. It reads one line from the terminal. If the line, without its outer spaces, is not a
+     choice, it prints `Answer one of: yes, change` and reads again.
+  3. It runs the turns of the chosen answer's branch. A branch can hold any turn, also another
+     `ask`, an `exit` or a `result`.
+  4. If the branch ends with no `result` and no `exit`, `replay` goes on with the turns after
+     the `ask`.
+- Mustache renders the question, and each turn of a branch when it runs. The answers are keys,
+  and are not rendered.
+- **Headless.** An entry that holds an `ask`, at any depth, cannot run headless: `replay` exits
+  `2` before it runs the entry's first turn, and names the `ask`'s path in the script.
+- There is no answers file and no free-text answer. A test of an interactive session runs
+  `replay` under a pseudo-terminal and types the answers into it
+  ([`test/interactive-pty.test.js`](test/interactive-pty.test.js) uses `node-pty`).
+
+A session with `--session-id` records each answer, so a resume takes the same branch and does
+not ask again. If an `exit` turn in a branch ends the session, `replay --resume <id>
+--interactive` goes on in that branch, after the `exit`:
+
+```yaml
+entries:
+  - match: 'refine (?<id>F-\d+)'
+    turns:
+      - say: 'Refining {{id}}.'
+      - ask:
+          question: 'Approve the cut of {{id}}?'
+          choices:
+            yes: [{ result: { outcome: success } }]
+            change:
+              - say: 'Changing it.'
+              - exit: 3 # `replay --interactive --session-id s1` exits 3 here
+              - say: 'Changed.' # `replay --interactive --resume s1` goes on here
+      - result: { outcome: changed }
+```
+
 ## Sessions and resume
 
 A caller can continue an interrupted session in the same session, and a test can interrupt one
@@ -205,7 +252,8 @@ on purpose.
 4. **`--resume <id>`** continues that session. It does not match again and does not read the
    prompt on stdin, so it claims no use. It skips every finished turn and runs the rest, so no
    effect happens twice. A turn that was running when the session ended (for example, the
-   process was killed) runs again. At a finished `ask`, it takes the recorded answer.
+   process was killed) runs again. At an `ask` that has an answer in the record, it takes that
+   answer and does not ask again.
 5. A session that already has its result writes the same result again on `--resume`, and runs
    no turn.
 6. `--resume` of an id that has no record exits `1`.

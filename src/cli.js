@@ -3,9 +3,10 @@
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 import { capacity } from './capacity.js';
+import { openTerminal } from './interactive.js';
 import { pickEntry } from './match.js';
 import { loadResultSchema, writeResult } from './result.js';
-import { loadScript, ScriptError, scriptPath } from './script.js';
+import { checkHeadless, loadScript, ScriptError, scriptPath } from './script.js';
 import { runTurns, SessionError } from './session.js';
 import { scriptState } from './state.js';
 
@@ -87,8 +88,9 @@ export async function main(args, io) {
 }
 
 /**
- * A headless session: read the prompt, pick the entry, run its turns, and write the result.
- * With `--session-id`, record the session after each turn; with `--resume`, continue a recorded
+ * A session: read the prompt, pick the entry, run its turns, and write the result. With
+ * `--interactive`, `say` and `ask` use the terminal; without it, an entry that holds an `ask`
+ * exits 2 before its first turn (D7). With `--session-id`, record the session after each turn; with `--resume`, continue a recorded
  * session after its last finished turn, in place of matching the prompt (D8).
  *
  * @param {import('./script.js').Script} script
@@ -99,7 +101,6 @@ export async function main(args, io) {
  * @throws {UsageError | SessionError}
  */
 async function run(script, state, values, io) {
-  if (values.interactive !== undefined) throw new SessionError('--interactive is not built yet');
   // Check the schema file before a use is claimed or a turn runs.
   let check;
   if (values.schema !== undefined) {
@@ -123,14 +124,23 @@ async function run(script, state, values, io) {
     save(record); // before the first turn, so that a session cut off in it can be resumed
   }
   if (record.result === undefined) {
-    const { exit } = await runTurns(script.entries[record.entry].turns, {
-      vars: { ...record.vars, script_dir: script.script_dir },
-      say: io.stderr,
-      cwd: process.cwd(),
-      env: io.env,
-      record,
-      save,
-    });
+    if (!values.interactive) checkHeadless(script, record.entry);
+    // Interactive: stdin is read (or, on a resume, ignored), so talk on the terminal (D7).
+    const terminal = values.interactive ? openTerminal() : { say: io.stderr, close() {} };
+    let exit;
+    try {
+      ({ exit } = await runTurns(script.entries[record.entry].turns, {
+        vars: { ...record.vars, script_dir: script.script_dir },
+        say: terminal.say,
+        ask: terminal.ask,
+        cwd: process.cwd(),
+        env: io.env,
+        record,
+        save,
+      }));
+    } finally {
+      terminal.close();
+    }
     if (exit !== undefined) return exit;
   }
   if (record.result === undefined) throw new SessionError(`entry ${record.entry} ended with no result`);

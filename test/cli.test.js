@@ -113,6 +113,19 @@ test('an entry with no result turn exits 1', () => {
   assert.equal(none.stderr, 'hello\nreplay: entry 0 ended with no result\n');
 });
 
+test('a headless run of an entry that holds an ask, also inside a branch, exits 2 before its first turn', () => {
+  for (const ask of [
+    '{ ask: { question: q, choices: { a: [{ result: {} }] } } }',
+    '{ ask: { question: q, choices: { a: [{ ask: { question: r, choices: { b: [{ result: {} }] } } }] } } }',
+  ]) {
+    const headless = scenario(`entries:\n  - match: a\n    turns: [{ say: hello }, ${ask}]\n`).run('a');
+    assert.equal(headless.status, 2);
+    assert.equal(headless.stdout, '');
+    assert.equal(headless.stderr.includes('hello'), false);
+    assert.match(headless.stderr, /\/entries\/0\/turns\/1\/ask: an ask needs an interactive session/);
+  }
+});
+
 test('--resume of a finished session writes the same result again and runs no turn', () => {
   const { run } = scenario(TWO);
   const first = run('implement S-7', ['--session-id', 's1']);

@@ -10,7 +10,10 @@ export class SessionError extends Error {}
 /**
  * @typedef {object} Context
  * @property {Record<string, unknown>} vars the named groups of the entry's `match`, and `script_dir`
- * @property {NodeJS.WritableStream} say where `say` prints: stderr when headless
+ * @property {NodeJS.WritableStream} say where `say` prints: stderr when headless, the terminal
+ *   when interactive
+ * @property {(question: string, choices: string[]) => Promise<string>} [ask] ask on the terminal
+ *   until the answer is a choice; interactive sessions only
  * @property {string} cwd the working directory that the effects use
  * @property {NodeJS.ProcessEnv} env the environment that `run` passes to its command
  * @property {import('./state.js').SessionRecord} [record] the session's record (D8), when the
@@ -27,10 +30,10 @@ export class SessionError extends Error {}
 
 /**
  * The turn kinds, by the key that names them. A handler gets the turn's value, already
- * rendered, and the whole turn (for `run`'s `expect`). It returns an Outcome to end the
- * session, or nothing to go on.
+ * rendered, the whole turn (for `run`'s `expect`) and the turn's path (for `ask`). It returns
+ * an Outcome to end the session, or nothing to go on.
  *
- * @type {Record<string, (value: any, ctx: Context, turn: any) => Outcome | void | Promise<Outcome | void>>}
+ * @type {Record<string, (value: any, ctx: Context, turn: any, path: string) => Outcome | void | Promise<Outcome | void>>}
  */
 const TURNS = {
   say(text, ctx) {
@@ -41,6 +44,20 @@ const TURNS = {
   },
   run(argv, ctx, turn) {
     effects.run(argv, turn.expect ?? 0, ctx);
+  },
+  async ask({ question, choices }, ctx, _turn, path) {
+    // A resume takes the answer that the record holds, and does not ask again (D8).
+    let answer = ctx.record?.answers[path];
+    if (answer === undefined) {
+      answer = await ctx.ask(question, Object.keys(choices));
+      if (ctx.record !== undefined) {
+        ctx.record.answers[path] = answer;
+        ctx.save(ctx.record);
+      }
+    }
+    const outcome = await runTurns(choices[answer], ctx, `${path}/${answer}`);
+    // A branch that ends with no result or exit goes on with the turns after the ask (D7).
+    return outcome.result !== undefined || outcome.exit !== undefined ? outcome : undefined;
   },
   exit(code) {
     return { exit: code };
@@ -68,13 +85,26 @@ export async function runTurns(turns, ctx, at = '') {
     const path = at === '' ? `${index}` : `${at}/${index}`;
     if (ctx.record?.done.includes(path)) continue;
     const kind = Object.keys(turn).find((key) => key !== 'expect');
-    const handler = TURNS[kind];
-    if (handler === undefined) throw new SessionError(`'${kind}' turns are not built yet`);
-    const outcome = await handler(render(turn[kind], ctx.vars), ctx, turn);
-    finish(ctx, path, outcome);
+    const outcome = await TURNS[kind](rendered(kind, turn[kind], ctx.vars), ctx, turn, path);
+    // An ask whose branch stopped at an exit is not finished: a resume goes on in the branch.
+    if (!(kind === 'ask' && outcome?.exit !== undefined)) finish(ctx, path, outcome);
     if (outcome) return outcome;
   }
   return {};
+}
+
+/**
+ * A turn's value, rendered. Of an `ask`, only the question: its branch's turns are rendered when
+ * they run, so that no string is rendered twice, and its answers are keys, not text.
+ *
+ * @param {string} kind
+ * @param {any} value
+ * @param {Record<string, unknown>} vars
+ * @returns {any}
+ */
+function rendered(kind, value, vars) {
+  if (kind === 'ask') return { question: render(value.question, vars), choices: value.choices };
+  return render(value, vars);
 }
 
 /**

@@ -71,8 +71,23 @@ export function loadScript(file) {
 }
 
 /**
- * Check that every `write.from` asset in the turns, and in the branches of their `ask` turns,
- * exists beside the script (D5).
+ * Every turn in the turns and, at any depth, in the branches of their `ask` turns.
+ *
+ * @param {object[]} turns
+ * @param {string} at the turns' path in the script
+ * @returns {Generator<[any, string]>} each turn and its path in the script
+ */
+function* allTurns(turns, at) {
+  for (const [j, turn] of turns.entries()) {
+    yield [turn, `${at}/${j}`];
+    for (const [answer, branch] of Object.entries(turn.ask?.choices ?? {})) {
+      yield* allTurns(branch, `${at}/${j}/ask/choices/${answer}`);
+    }
+  }
+}
+
+/**
+ * Check that every `write.from` asset in the turns exists beside the script (D5).
  *
  * @param {object[]} turns
  * @param {string} at the turns' path in the script, for the error
@@ -80,12 +95,26 @@ export function loadScript(file) {
  * @param {string} file the script, for the error
  */
 function checkAssets(turns, at, scriptDir, file) {
-  turns.forEach((turn, j) => {
+  for (const [turn, path] of allTurns(turns, at)) {
     if (turn.write?.from !== undefined && !existsSync(resolve(scriptDir, turn.write.from))) {
-      throw new ScriptError(`${file}: ${at}/${j}/write/from: asset not found: ${resolve(scriptDir, turn.write.from)}`);
+      throw new ScriptError(`${file}: ${path}/write/from: asset not found: ${resolve(scriptDir, turn.write.from)}`);
     }
-    for (const [answer, branch] of Object.entries(turn.ask?.choices ?? {})) {
-      checkAssets(branch, `${at}/${j}/ask/choices/${answer}`, scriptDir, file);
+  }
+}
+
+/**
+ * Refuse an entry that holds an `ask`, at any depth, for a headless session (D7): a headless
+ * session has no terminal to ask on.
+ *
+ * @param {Script} script
+ * @param {number} index the entry's index
+ * @throws {ScriptError}
+ */
+export function checkHeadless(script, index) {
+  const at = `/entries/${index}/turns`;
+  for (const [turn, path] of allTurns(script.entries[index].turns, at)) {
+    if (turn.ask !== undefined) {
+      throw new ScriptError(`${script.path}: ${path}/ask: an ask needs an interactive session (--interactive)`);
     }
-  });
+  }
 }
