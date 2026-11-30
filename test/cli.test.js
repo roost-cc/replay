@@ -168,6 +168,21 @@ test('--resume of a finished session answers the new prompt from the next entry 
   });
 });
 
+test('a --resume of the new entry that a finished session answered with goes on after its exit', () => {
+  const { run } = scenario(
+    "entries:\n  - match: one\n    turns: [{ result: { n: 1 } }]\n  - match: two\n    turns: [{ say: 'before' }, { exit: 3 }, { say: 'after' }, { result: { n: 2 } }]\n",
+  );
+  assert.equal(run('one', ['--session-id', 's1']).status, 0);
+  const stopped = run('two', ['--resume', 's1']);
+  assert.equal(stopped.status, 3, stopped.stderr);
+  assert.equal(stopped.stderr, 'before\n');
+  // The new record has no result, so this resume follows rule 4: stdin is ignored.
+  const resumed = run('ignored', ['--resume', 's1']);
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.equal(resumed.stderr, 'after\n');
+  assert.deepEqual(JSON.parse(resumed.stdout), { n: 2 });
+});
+
 test('--resume of a finished session with a prompt that no entry matches exits 1 and keeps the record', () => {
   const { script, env, run } = scenario(TWO);
   assert.equal(run('implement S-7', ['--session-id', 's1']).status, 0);
