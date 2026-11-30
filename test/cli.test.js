@@ -157,7 +157,7 @@ test('--resume of a finished session answers the new prompt from the next entry 
   assert.equal(again.status, 0, again.stderr);
   assert.deepEqual(JSON.parse(again.stdout), { entry: 'second', id: 'S-8' });
   assert.equal(again.stderr, ''); // the first entry's say turn did not run again
-  // The record now names the second entry, so a later resume goes on in it.
+  // The record now names the second entry and has its result, so a later resume answers a new prompt.
   const record = scriptState(realpathSync(script), env).readSession('s1');
   assert.deepEqual(record, {
     entry: 1,
