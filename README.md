@@ -159,7 +159,8 @@ pattern, and an entry with `times: 2` answers both.
 A session spends its use only when it gets to its first turn. If it cannot start, `replay`
 gives the use back before it exits. For example, an entry with an `ask` in a headless session,
 `--interactive` with no terminal, a `--session-id` whose record `replay` cannot create, or a
-`--resume` of a session that has its result, whose record `replay` cannot replace.
+`--resume` of a session that has its result, whose record `replay` cannot replace. If
+`replay` also cannot remove the use file that gives the use back, the use stays spent.
 
 ## State
 
@@ -276,6 +277,13 @@ on purpose.
 6. `--resume` of an id that has no record exits `1`. So does a record that `replay` cannot
    read, that is not a session record, or that names an entry, a turn or an answer that the
    script does not have.
+
+**One caller at a time.** One session id serves one caller at a time: a new `--session-id`
+session (rule 1), a `--resume` of a session with no result (rule 4), and a `--resume` of a
+session that has its result (rule 5). `replay` takes no lock on a session. If two runs use one
+id at the same moment and one of them is a `--resume`, both can run the same turns, and the
+record holds the turns of the run that wrote it last. The caller makes sure that this does not
+happen.
 
 Without `--session-id`, `replay` records no session, and the session cannot be resumed.
 
