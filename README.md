@@ -159,8 +159,9 @@ pattern, and an entry with `times: 2` answers both.
 A session spends its use only when it gets to its first turn. If it cannot start, `replay`
 gives the use back before it exits. For example, an entry with an `ask` in a headless session,
 `--interactive` with no terminal, a `--session-id` whose record `replay` cannot create, or a
-`--resume` of a session that has its result, whose record `replay` cannot replace. If
-`replay` also cannot remove the use file that gives the use back, the use stays spent.
+`--resume` of a session that has its result, whose record `replay` cannot replace. `replay`
+gives the use back by removing its use file. If it also cannot remove that file, the use stays
+spent.
 
 ## State
 

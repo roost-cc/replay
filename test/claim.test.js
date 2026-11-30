@@ -36,6 +36,18 @@ const STARTS = `entries:
 const BIN = new URL('../bin/replay.js', import.meta.url).pathname;
 
 /**
+ * Run replay. With `setsid`, replay runs in a session of its own, which has no terminal.
+ *
+ * @param {string[]} args
+ * @param {{ env: NodeJS.ProcessEnv, input: string, setsid?: boolean }} options
+ */
+function start(args, { env, input, setsid }) {
+  return setsid
+    ? spawnSync('setsid', ['-w', process.execPath, BIN, ...args], { env, input, encoding: 'utf8' })
+    : replay(args, { env, input });
+}
+
+/**
  * Each way a session can end, with its prompt, its arguments, what the test prepares in the
  * script's state, its exit code, and how many uses it spends. Only a session that ran a turn
  * spends its use.
@@ -80,10 +92,7 @@ for (const { name, input, args, setsid, prepare, status, spent } of STARTS_CASES
     const env = { PATH: process.env.PATH, REPLAY_SCRIPT: script, REPLAY_STATE: tempDir() };
     const state = scriptState(realpathSync(script), env);
     prepare?.(state);
-    // setsid starts replay in a session of its own, which has no terminal.
-    const done = setsid
-      ? spawnSync('setsid', ['-w', process.execPath, BIN, ...args], { env, input, encoding: 'utf8' })
-      : replay(args, { env, input });
+    const done = start(args, { env, input, setsid });
     if (status === undefined) assert.notEqual(done.status, 0);
     else assert.equal(done.status, status, done.stderr);
     const uses = join(state.dir, 'uses');
@@ -135,10 +144,7 @@ for (const { name, input, args, setsid, prepare, status, uses, record } of FINIS
     const before = state.readSession('s1');
     prepare?.(state);
     const resume = [...args, '--resume', 's1'];
-    // setsid starts replay in a session of its own, which has no terminal.
-    const done = setsid
-      ? spawnSync('setsid', ['-w', process.execPath, BIN, ...resume], { env, input, encoding: 'utf8' })
-      : replay(resume, { env, input });
+    const done = start(resume, { env, input, setsid });
     assert.equal(done.status, status, done.stderr);
     assert.deepEqual(readdirSync(join(state.dir, 'uses')).sort(), uses ?? ['1.0'], done.stderr);
     assert.deepEqual(state.readSession('s1'), record ?? before);
