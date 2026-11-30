@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { scriptState } from '../src/state.js';
@@ -193,6 +193,7 @@ test('--resume of a finished session with a prompt that no entry matches exits 1
   assert.equal(none.stdout, '');
   assert.equal(none.stderr, 'replay: no entry matches the prompt: something else\n');
   assert.deepEqual(state.readSession('s1'), before);
+  assert.deepEqual(readdirSync(join(state.dir, 'uses')), ['0.0']); // the first session's use only
 });
 
 test('--resume of an unknown id exits 1', () => {

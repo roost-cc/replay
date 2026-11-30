@@ -36,15 +36,6 @@ const STARTS = `entries:
 const BIN = new URL('../bin/replay.js', import.meta.url).pathname;
 
 /**
- * Record a finished session `s1` of the `go` entry, as `replay --session-id s1` leaves it.
- *
- * @param {import('../src/state.js').ScriptState} state
- */
-function finished(state) {
-  state.createSession('s1', { entry: 1, vars: {}, done: ['0'], answers: {}, result: { ok: true } });
-}
-
-/**
  * Each way a session can end, with its prompt, its arguments, what the test prepares in the
  * script's state, its exit code, and how many uses it spends. Only a session that ran a turn
  * spends its use.
@@ -79,33 +70,6 @@ const STARTS_CASES = [
   },
   { name: 'a --resume of an unknown id', input: 'go', args: ['--resume', 'nope'], status: 1, spent: 0 },
   { name: 'no entry matches', input: 'nothing', args: [], status: 1, spent: 0 },
-  {
-    name: 'a --resume of a finished session whose new prompt is a headless ask',
-    input: 'ask',
-    args: ['--resume', 's1'],
-    prepare: finished,
-    status: 2,
-    spent: 0,
-  },
-  {
-    name: 'a --resume of a finished session whose record cannot be replaced',
-    input: 'go',
-    args: ['--resume', 's1'],
-    prepare: (state) => {
-      finished(state);
-      chmodSync(join(state.dir, 'sessions'), 0o500);
-    },
-    status: 1,
-    spent: 0,
-  },
-  {
-    name: 'a --resume of a finished session that answers',
-    input: 'go',
-    args: ['--resume', 's1'],
-    prepare: finished,
-    status: 0,
-    spent: 1,
-  },
   { name: 'a turn that fails', input: 'fail', args: ['--session-id', 's1'], status: 1, spent: 1 },
   { name: 'a session that ends with its result', input: 'go', args: [], status: 0, spent: 1 },
 ];
@@ -124,5 +88,59 @@ for (const { name, input, args, setsid, prepare, status, spent } of STARTS_CASES
     else assert.equal(done.status, status, done.stderr);
     const uses = join(state.dir, 'uses');
     assert.equal(existsSync(uses) ? readdirSync(uses).length : 0, spent, done.stderr);
+  });
+}
+
+const FINISHED = `entries:
+  - match: ask
+    turns: [{ ask: { question: q, choices: { a: [{ result: { ok: true } }] } } }]
+  - match: 'go (?<n>\\d)'
+    times: 2
+    turns: [{ result: { n: '{{n}}' } }]
+`;
+
+/**
+ * Each way a --resume of a finished session can end. The session `s1` is a real `go 1` session,
+ * so it holds use `1.0`, and the `go` entry has its next use free. A failed start keeps the old
+ * record and the one use; only the resume that answers replaces the record and spends `1.1`.
+ */
+const FINISHED_CASES = [
+  { name: 'a new prompt that is a headless ask', input: 'ask', args: [], status: 2 },
+  { name: 'no terminal for --interactive', input: 'go 2', args: ['--interactive'], setsid: true, status: 1 },
+  {
+    name: 'a record that cannot be replaced',
+    input: 'go 2',
+    args: [],
+    prepare: (state) => chmodSync(join(state.dir, 'sessions'), 0o500),
+    status: 1,
+  },
+  { name: 'a new prompt that no entry matches', input: 'nothing', args: [], status: 1 },
+  {
+    name: 'a new prompt that an entry answers',
+    input: 'go 2',
+    args: [],
+    status: 0,
+    uses: ['1.0', '1.1'],
+    record: { entry: 1, vars: { n: '2' }, done: ['0'], answers: {}, result: { n: '2' } },
+  },
+];
+
+for (const { name, input, args, setsid, prepare, status, uses, record } of FINISHED_CASES) {
+  test(`finished_resume_failed_start_preserves_record_and_use: ${name}`, () => {
+    const script = writeScript(FINISHED);
+    const env = { PATH: process.env.PATH, REPLAY_SCRIPT: script, REPLAY_STATE: tempDir() };
+    const state = scriptState(realpathSync(script), env);
+    const first = replay(['--session-id', 's1'], { env, input: 'go 1' });
+    assert.equal(first.status, 0, first.stderr);
+    const before = state.readSession('s1');
+    prepare?.(state);
+    const resume = [...args, '--resume', 's1'];
+    // setsid starts replay in a session of its own, which has no terminal.
+    const done = setsid
+      ? spawnSync('setsid', ['-w', process.execPath, BIN, ...resume], { env, input, encoding: 'utf8' })
+      : replay(resume, { env, input });
+    assert.equal(done.status, status, done.stderr);
+    assert.deepEqual(readdirSync(join(state.dir, 'uses')).sort(), uses ?? ['1.0'], done.stderr);
+    assert.deepEqual(state.readSession('s1'), record ?? before);
   });
 }
