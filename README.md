@@ -158,7 +158,10 @@ pattern, and an entry with `times: 2` answers both.
 
 A session spends its use only when it gets to its first turn. If it cannot start, `replay`
 gives the use back before it exits. For example, an entry with an `ask` in a headless session,
-`--interactive` with no terminal, or a `--session-id` whose record `replay` cannot create.
+`--interactive` with no terminal, a `--session-id` whose record `replay` cannot create, or a
+`--resume` of a session that has its result, whose record `replay` cannot replace. `replay`
+gives the use back by removing its use file. If it also cannot remove that file, the use stays
+spent.
 
 ## State
 
@@ -261,16 +264,27 @@ on purpose.
    file whole after each turn: it writes a temporary file and renames it.
 3. Each turn has a **path** in the record: its index in the entry's `turns`, and inside an
    `ask` branch, `<ask index>/<answer>/<index>` (for example `4/change/0`).
-4. **`--resume <id>`** continues that session. It does not match again and does not read the
-   prompt on stdin, so it claims no use. It skips every finished turn and runs the rest, so no
-   effect happens twice. A turn that was running when the session ended (for example, the
-   process was killed) runs again. At an `ask` that has an answer in the record, it takes that
-   answer and does not ask again.
-5. A session that already has its result writes the same result again on `--resume`, and runs
-   no turn.
+4. **`--resume <id>`** of a session with no result continues that session. It does not match
+   again and does not read the prompt on stdin, so it claims no use. It skips every finished
+   turn and runs the rest, so no effect happens twice. A turn that was running when the session
+   ended (for example, the process was killed) runs again. At an `ask` that has an answer in the
+   record, it takes that answer and does not ask again.
+5. **`--resume <id>`** of a session that has its result answers a new prompt, as
+   `claude --resume` does. `replay` reads the prompt on stdin and picks an entry as
+   [Matching a prompt to an entry](#matching-a-prompt-to-an-entry) says, so it claims one use.
+   Under the same id, it replaces the session's record with a new record of that entry, and runs
+   the entry from its first turn. If no entry matches, `replay` exits `1` and leaves the record
+   as it is.
 6. `--resume` of an id that has no record exits `1`. So does a record that `replay` cannot
    read, that is not a session record, or that names an entry, a turn or an answer that the
    script does not have.
+
+**One caller at a time.** One session id serves one caller at a time: a new `--session-id`
+session (rule 1), a `--resume` of a session with no result (rule 4), and a `--resume` of a
+session that has its result (rule 5). `replay` takes no lock on a session. If two runs use one
+id at the same moment and one of them is a `--resume`, both can run the same turns, and the
+record holds the turns of the run that wrote it last. The caller makes sure that this does not
+happen.
 
 Without `--session-id`, `replay` records no session, and the session cannot be resumed.
 
