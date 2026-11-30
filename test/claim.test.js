@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { scriptState } from '../src/state.js';
@@ -34,6 +34,15 @@ const STARTS = `entries:
 `;
 
 const BIN = new URL('../bin/replay.js', import.meta.url).pathname;
+
+/**
+ * Record a finished session `s1` of the `go` entry, as `replay --session-id s1` leaves it.
+ *
+ * @param {import('../src/state.js').ScriptState} state
+ */
+function finished(state) {
+  state.createSession('s1', { entry: 1, vars: {}, done: ['0'], answers: {}, result: { ok: true } });
+}
 
 /**
  * Each way a session can end, with its prompt, its arguments, what the test prepares in the
@@ -70,6 +79,33 @@ const STARTS_CASES = [
   },
   { name: 'a --resume of an unknown id', input: 'go', args: ['--resume', 'nope'], status: 1, spent: 0 },
   { name: 'no entry matches', input: 'nothing', args: [], status: 1, spent: 0 },
+  {
+    name: 'a --resume of a finished session whose new prompt is a headless ask',
+    input: 'ask',
+    args: ['--resume', 's1'],
+    prepare: finished,
+    status: 2,
+    spent: 0,
+  },
+  {
+    name: 'a --resume of a finished session whose record cannot be replaced',
+    input: 'go',
+    args: ['--resume', 's1'],
+    prepare: (state) => {
+      finished(state);
+      chmodSync(join(state.dir, 'sessions'), 0o500);
+    },
+    status: 1,
+    spent: 0,
+  },
+  {
+    name: 'a --resume of a finished session that answers',
+    input: 'go',
+    args: ['--resume', 's1'],
+    prepare: finished,
+    status: 0,
+    spent: 1,
+  },
   { name: 'a turn that fails', input: 'fail', args: ['--session-id', 's1'], status: 1, spent: 1 },
   { name: 'a session that ends with its result', input: 'go', args: [], status: 0, spent: 1 },
 ];

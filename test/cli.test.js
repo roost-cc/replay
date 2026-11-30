@@ -149,14 +149,35 @@ test('a headless run of an entry that holds an ask, also inside a branch, exits 
   }
 });
 
-test('--resume of a finished session writes the same result again and runs no turn', () => {
-  const { run } = scenario(TWO);
+test('--resume of a finished session answers the new prompt from the next entry that matches', () => {
+  const { script, env, run } = scenario(TWO);
   const first = run('implement S-7', ['--session-id', 's1']);
   assert.equal(first.status, 0, first.stderr);
   const again = run('implement S-8', ['--resume', 's1']);
   assert.equal(again.status, 0, again.stderr);
-  assert.equal(again.stdout, first.stdout);
-  assert.equal(again.stderr, ''); // the say turn did not run again
+  assert.deepEqual(JSON.parse(again.stdout), { entry: 'second', id: 'S-8' });
+  assert.equal(again.stderr, ''); // the first entry's say turn did not run again
+  // The record now names the second entry, so a later resume goes on in it.
+  const record = scriptState(realpathSync(script), env).readSession('s1');
+  assert.deepEqual(record, {
+    entry: 1,
+    vars: { id: 'S-8' },
+    done: ['0'],
+    answers: {},
+    result: { entry: 'second', id: 'S-8' },
+  });
+});
+
+test('--resume of a finished session with a prompt that no entry matches exits 1 and keeps the record', () => {
+  const { script, env, run } = scenario(TWO);
+  assert.equal(run('implement S-7', ['--session-id', 's1']).status, 0);
+  const state = scriptState(realpathSync(script), env);
+  const before = state.readSession('s1');
+  const none = run('something else', ['--resume', 's1']);
+  assert.equal(none.status, 1);
+  assert.equal(none.stdout, '');
+  assert.equal(none.stderr, 'replay: no entry matches the prompt: something else\n');
+  assert.deepEqual(state.readSession('s1'), before);
 });
 
 test('--resume of an unknown id exits 1', () => {

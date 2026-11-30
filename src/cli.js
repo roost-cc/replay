@@ -100,9 +100,10 @@ function isFsError(error) {
 /**
  * A session: read the prompt, pick the entry, run its turns, and write the result. With
  * `--interactive`, `say` and `ask` use the terminal; without it, an entry that holds an `ask`
- * exits 2 before its first turn (D7). With `--session-id`, record the session after each turn;
- * with `--resume`, continue a recorded session after its last finished turn, in place of
- * matching the prompt (D8).
+ * exits 2 before its first turn (D7). With `--session-id`, record the session after each turn.
+ * With `--resume`, continue a recorded session with no result after its last finished turn, in
+ * place of matching the prompt; a recorded session that has its result answers the prompt with
+ * the entry that matches it, under the same id (D8, rules 4 and 5).
  *
  * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state
@@ -127,28 +128,32 @@ async function run(script, state, values, io) {
     // Without --session-id the record lives only in memory, and the session cannot be resumed.
     if (id !== undefined) state.writeSession(id, changed);
   };
-  let record;
+  let record = values.resume === undefined ? undefined : resumed(script, state, values.resume);
+  // A new session, and a resume of a session that has its result, answer the prompt (rule 5).
+  const answering = record === undefined || record.result !== undefined;
   let release = () => {};
-  if (values.resume !== undefined) {
-    record = resumed(script, state, values.resume);
-  } else {
+  if (answering) {
     let use;
     ({ record, use } = await started(script, state, io));
     release = () => state.releaseUse(record.entry, use);
   }
-  // Check that the session can start before its first turn. A new session that cannot start
-  // gives its use back, so a use is spent only by a session that ran a turn (D4).
+  // Check that the session can start before its first turn. A session that answers a prompt and
+  // cannot start gives its use back, so a use is spent only by a session that ran a turn (D4).
   let terminal;
   try {
-    if (record.result === undefined) {
-      if (!values.interactive) checkHeadless(script, record.entry);
-      // Interactive: stdin is read (or, on a resume, ignored), so talk on the terminal (D7).
-      terminal = values.interactive ? openTerminal() : { say: io.stderr, close() {} };
-    }
+    if (!values.interactive) checkHeadless(script, record.entry);
+    // Interactive: stdin is read (or, on a resume of a session with no result, ignored), so talk
+    // on the terminal (D7).
+    terminal = values.interactive ? openTerminal() : { say: io.stderr, close() {} };
     // Before the first turn, so that a session cut off in it can be resumed. The create fails
-    // when the id has a record, so that no session replaces another's record.
-    if (values.resume === undefined && id !== undefined && !state.createSession(id, record)) {
-      throw new SessionError(`a session with the id ${id} exists`);
+    // when the id has a record, so that no session replaces another's record. A resume that
+    // answers a new prompt replaces its own finished record.
+    if (values.resume === undefined) {
+      if (id !== undefined && !state.createSession(id, record)) {
+        throw new SessionError(`a session with the id ${id} exists`);
+      }
+    } else if (answering) {
+      save(record);
     }
   } catch (error) {
     terminal?.close();
@@ -159,23 +164,21 @@ async function run(script, state, values, io) {
     }
     throw error;
   }
-  if (terminal !== undefined) {
-    let exit;
-    try {
-      ({ exit } = await runTurns(script.entries[record.entry].turns, {
-        vars: { ...record.vars, script_dir: script.script_dir },
-        say: terminal.say,
-        ask: terminal.ask,
-        cwd: process.cwd(),
-        env: io.env,
-        record,
-        save,
-      }));
-    } finally {
-      terminal.close();
-    }
-    if (exit !== undefined) return exit;
+  let exit;
+  try {
+    ({ exit } = await runTurns(script.entries[record.entry].turns, {
+      vars: { ...record.vars, script_dir: script.script_dir },
+      say: terminal.say,
+      ask: terminal.ask,
+      cwd: process.cwd(),
+      env: io.env,
+      record,
+      save,
+    }));
+  } finally {
+    terminal.close();
   }
+  if (exit !== undefined) return exit;
   if (record.result === undefined) throw new SessionError(`entry ${record.entry} ended with no result`);
   writeResult(record.result, { check, file: values.result, stdout: io.stdout });
   return EXIT.ok;
@@ -197,7 +200,7 @@ async function started(script, state, io) {
 }
 
 /**
- * A resumed session: its record. The prompt on stdin is not read.
+ * A resumed session: its record. This function does not read the prompt on stdin.
  *
  * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state

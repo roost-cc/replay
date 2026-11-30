@@ -65,18 +65,19 @@ test('concurrent_session_id_cannot_replace_live_record: two starts at once', asy
   const won = runs.filter((done) => done.status === 0);
   assert.equal(won.length, 1, runs.map((done) => done.stderr).join('\n'));
   assert.match(runs.find((done) => done.status !== 0).stderr, /a session with the id s1 exists/);
-  // The record is the winner's: a resume writes the winner's result.
-  const resumed = replay(['--resume', 's1'], { env });
-  assert.equal(resumed.stdout, won[0].stdout);
+  // The record is the winner's.
+  const { result } = scriptState(realpathSync(env.REPLAY_SCRIPT), env).readSession('s1');
+  assert.deepEqual(result, JSON.parse(won[0].stdout));
 });
 
 test('concurrent_session_id_cannot_replace_live_record: the id of a finished session', () => {
-  const { run } = scenario(BY_NAME);
+  const { env, run } = scenario(BY_NAME);
   assert.equal(run('go alice', ['--session-id', 's1']).status, 0);
   const again = run('go bob', ['--session-id', 's1']);
   assert.equal(again.status, 1);
   assert.match(again.stderr, /a session with the id s1 exists/);
-  assert.deepEqual(JSON.parse(run('', ['--resume', 's1']).stdout), { who: 'alice' });
+  const { result } = scriptState(realpathSync(env.REPLAY_SCRIPT), env).readSession('s1');
+  assert.deepEqual(result, { who: 'alice' });
 });
 
 /**
