@@ -318,9 +318,21 @@ entries:
 ## Development
 
 ```sh
+npm ci
 npm test
 ```
 
-The tests use `node:test`. Pre-commit hooks (secret scanning, formatting, file hygiene,
+The tests need these public tools: `node` (the version in `.nvmrc`) and `npm`, with access to the
+npm registry, and `git`, `sh` and `setsid` (util-linux), which some tests start as child
+processes.
+
+`npm test` runs `npm run test:unit`, the one test tier. It runs `test/*.test.js` with `node:test`
+and coverage on, and writes a JUnit report, `reports/unit.xml`, and an LCOV coverage report,
+`reports/unit.lcov`.
+
+This repo's `.ci-cd.json` declares `test:unit` as its `unit` stage. The ci-cd tool's `bin/ci gate`
+can run it, but it is optional: the script needs only the tools above.
+
+Pre-commit hooks (secret scanning, formatting, file hygiene,
 commit-message checks) come from [shared-config](https://github.com/roost-cc/shared-config). The
 pre-push hook runs `npm ci && npm test`.
