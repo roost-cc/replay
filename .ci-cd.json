@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "project": { "name": "replay" },
+  "targets": { "local": {} },
+  "platforms": ["linux/amd64"],
+  "promotion": "pre-push-gate",
+  "quarantine": "ci/quarantine.json",
+  "stages": {
+    "setup": {
+      "required_tools": ["npm"],
+      "commands": ["npm ci"],
+      "lockfiles": ["package-lock.json", "package.json"]
+    },
+    "lint": {
+      "skip": "no linter; format and secret checks run in the pre-commit hooks, and the repo's own checks wait for the roadmap's public-project design"
+    },
+    "typecheck": { "skip": "no type checker: replay is plain JavaScript" },
+    "unit": {
+      "required_tools": ["npm", "node", "git", "setsid"],
+      "commands": ["npm run test:unit"],
+      "reports": { "junit": "reports/unit.xml", "coverage": "reports/unit.lcov" }
+    },
+    "integration": { "skip": "every test is a unit test" },
+    "e2e": { "skip": "every test is a unit test" },
+    "coverage": { "changed_lines": 70, "floor": 94, "exclude": ["node_modules/**"] },
+    "vulns": { "fail_on": "high" }
+  }
+}
