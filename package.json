@@ -19,7 +19,8 @@
     "url": "git+https://github.com/roost-cc/replay.git"
   },
   "scripts": {
-    "test": "node --test 'test/*.test.js'"
+    "test": "npm run test:unit",
+    "test:unit": "mkdir -p reports && node --test --experimental-test-coverage --test-coverage-exclude='test/**' --test-coverage-exclude='node_modules/**' --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/unit.xml --test-reporter=lcov --test-reporter-destination=reports/unit.lcov 'test/*.test.js'"
   },
   "license": "ISC",
   "dependencies": {

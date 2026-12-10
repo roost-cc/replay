@@ -37,6 +37,17 @@ function files(dir) {
     .map((entry) => entry.name);
 }
 
+/**
+ * Runs the module `code` in a node child that may write 1 KiB of a file (`ulimit -f 1`); the next
+ * write fails with EFBIG. The child writes no V8 coverage: the file-size limit would cut its
+ * coverage file and fail a coverage run. The shell line unsets NODE_V8_COVERAGE, because spawn
+ * puts the variable back into an env that lacks it.
+ */
+function runCutOff(code) {
+  const shell = `unset NODE_V8_COVERAGE; trap '' XFSZ; ulimit -f 1; exec "$0" --input-type=module -e "$1"`;
+  return spawnSync('sh', ['-c', shell, process.execPath, code], { encoding: 'utf8' });
+}
+
 test('concurrent_session_id_cannot_replace_live_record: createSession refuses an id that has a record', () => {
   const dir = tempDir();
   const state = scriptState('/script.yaml', { REPLAY_STATE: dir });
@@ -51,8 +62,7 @@ test('createFile removes its temporary file when the write is cut off part way',
   const dir = tempDir();
   const code = `const { createFile } = await import(${JSON.stringify(new URL('../src/files.js', import.meta.url).href)});
     try { createFile(${JSON.stringify(join(dir, 'a.json'))}, 'x'.repeat(1 << 20)); } catch (error) { console.log(error.code); }`;
-  const shell = `trap '' XFSZ; ulimit -f 1; exec "$0" --input-type=module -e "$1"`;
-  const done = spawnSync('sh', ['-c', shell, process.execPath, code], { encoding: 'utf8' });
+  const done = runCutOff(code);
   assert.equal(done.stdout.trim(), 'EFBIG', done.stderr);
   assert.deepEqual(files(dir), []);
 });
@@ -67,11 +77,9 @@ for (const [name, caller] of Object.entries(CALLERS)) {
 
   test(`replace_file_cleans_temp_on_write_and_rename_failure: ${name}, a write cut off part way`, () => {
     const dir = tempDir();
-    // `ulimit -f 1` lets the process write 1 KiB of a file; the next write fails with EFBIG.
     const code = `const dir = ${JSON.stringify(dir)}; const text = 'x'.repeat(1 << 20);
       try { ${caller.code} } catch (error) { console.log(error.code); }`;
-    const shell = `trap '' XFSZ; ulimit -f 1; exec "$0" --input-type=module -e "$1"`;
-    const done = spawnSync('sh', ['-c', shell, process.execPath, code], { encoding: 'utf8' });
+    const done = runCutOff(code);
     assert.equal(done.stdout.trim(), 'EFBIG', done.stderr);
     assert.deepEqual(files(dir), []);
   });
