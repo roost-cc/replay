@@ -1,4 +1,4 @@
-// Sessions and resume (F-147 D8): a session stopped by an `exit` turn or by a kill continues on
+// Sessions and resume: a session stopped by an `exit` turn or by a kill continues on
 // `--resume` and carries out no finished effect a second time.
 
 import assert from 'node:assert/strict';

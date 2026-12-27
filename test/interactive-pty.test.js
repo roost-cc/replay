@@ -1,4 +1,4 @@
-// Interactive sessions under a pseudo-terminal (F-147 D7): replay reads the prompt from stdin and
+// Interactive sessions under a pseudo-terminal: replay reads the prompt from stdin and
 // talks on /dev/tty, and the test types the answers into the terminal.
 
 import assert from 'node:assert/strict';

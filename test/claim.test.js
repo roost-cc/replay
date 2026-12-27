@@ -1,4 +1,4 @@
-// Use claims are exclusive (F-147 D4, "Claiming a use"): runs that start at the same moment
+// Use claims are exclusive: runs that start at the same moment
 // never get the same use of an entry.
 
 import assert from 'node:assert/strict';

@@ -35,7 +35,7 @@ export function writeScript(text, assets = {}) {
   return path;
 }
 
-/** The first `yaml` block of README.md: the script format's example (F-147 D3). */
+/** The first `yaml` block of README.md: the script format's example. */
 export const README_EXAMPLE = /```yaml\n([\s\S]*?)```/.exec(
   readFileSync(new URL('../README.md', import.meta.url), 'utf8'),
 )[1];

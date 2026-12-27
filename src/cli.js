@@ -1,4 +1,4 @@
-// replay's command line (F-147 D1): parse the arguments, run the command, return the exit code.
+// replay's command line: parse the arguments, run the command, return the exit code.
 
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
@@ -16,7 +16,7 @@ export const USAGE = `usage:
   replay capacity [--script <file>]
   replay reset [--script <file>]`;
 
-/** Exit codes (D1). */
+/** Exit codes. */
 export const EXIT = { ok: 0, failed: 1, usage: 2 };
 
 const SCRIPT_OPTION = { script: { type: 'string' } };
@@ -100,10 +100,10 @@ function isFsError(error) {
 /**
  * A session: read the prompt, pick the entry, run its turns, and write the result. With
  * `--interactive`, `say` and `ask` use the terminal; without it, an entry that holds an `ask`
- * exits 2 before its first turn (D7). With `--session-id`, record the session after each turn.
+ * exits 2 before its first turn. With `--session-id`, record the session after each turn.
  * With `--resume`, continue a recorded session with no result after its last finished turn, in
  * place of matching the prompt; a recorded session that has its result answers the prompt with
- * the entry that matches it, under the same id (D8, rules 4 and 5).
+ * the entry that matches it, under the same id (README.md, "Sessions and resume", rules 4 and 5).
  *
  * @param {import('./script.js').Script} script
  * @param {import('./state.js').ScriptState} state
@@ -138,12 +138,12 @@ async function run(script, state, values, io) {
     release = () => state.releaseUse(record.entry, use);
   }
   // Check that the session can start before its first turn. A session that answers a prompt and
-  // cannot start gives its use back, so a use is spent only by a session that ran a turn (D4).
+  // cannot start gives its use back, so a use is spent only by a session that ran a turn.
   let terminal;
   try {
     if (!values.interactive) checkHeadless(script, record.entry);
     // Interactive: stdin is read (or, on a resume of a session with no result, ignored), so talk
-    // on the terminal (D7).
+    // on the terminal.
     terminal = values.interactive ? openTerminal() : { say: io.stderr, close() {} };
     // Before the first turn, so that a session cut off in it can be resumed. The create fails
     // when the id has a record, so that no session replaces another's record. A resume that

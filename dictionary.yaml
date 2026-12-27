@@ -16,24 +16,24 @@ entries:
       It holds the entries and an optional capacity report, and schema/script.schema.json
       defines it.
     avoid: [recording, scenario file, fixture, model]
-    decided: F-147 D2 and D3
+    decided: README.md, "Finding the script" and "The script format"
 
   - term: entry
     meaning: >-
       One answer in a script: a match regular expression, the number of prompts it answers
       (times), and its turns.
     avoid: [rule, case, response]
-    decided: F-147 D3 and D4
+    decided: README.md, "The script format" and "Matching a prompt to an entry"
 
   - term: turn
     meaning: >-
       One step of an entry: exactly one of say, write, run, ask, exit or result.
     avoid: [action, command]
-    decided: F-147 D3
+    decided: README.md, "The script format"
 
   - term: asset
     meaning: >-
       A file beside a script, named by a path relative to the script's directory, for example a
       patch file. write.from copies one into the working directory.
     avoid: [fixture, attachment, resource]
-    decided: F-147 D5
+    decided: README.md, "Effects"

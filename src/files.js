@@ -1,6 +1,6 @@
-// Creating or replacing a whole file so that a reader never sees half of it: the result (D6)
-// and the session records (D8) use it. Keeping a path inside a directory: the `write` effect's
-// path and its asset (D5) both use it.
+// Creating or replacing a whole file so that a reader never sees half of it: the result
+// and the session records use it. Keeping a path inside a directory: the `write` effect's path
+// and its asset both use it.
 
 import { linkSync, lstatSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';

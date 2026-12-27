@@ -13,10 +13,10 @@ Install Node 26 or later (`.nvmrc`), then the dependencies:
 npm ci
 ```
 
-Install the pre-commit hooks:
+Install the pre-commit hooks, with [pre-commit](https://pre-commit.com):
 
 ```sh
-"${ROOST_DIR}/tools/bin/repo-setup"
+pre-commit install
 ```
 
 ## The command line
@@ -333,6 +333,6 @@ and coverage on, and writes a JUnit report, `reports/unit.xml`, and an LCOV cove
 This repo's `.ci-cd.json` declares `test:unit` as its `unit` stage. The ci-cd tool's `bin/ci gate`
 can run it, but it is optional: the script needs only the tools above.
 
-Pre-commit hooks (secret scanning, formatting, file hygiene,
-commit-message checks) come from [shared-config](https://github.com/roost-cc/shared-config). The
-pre-push hook runs `npm ci && npm test`.
+The pre-commit hooks (secret scanning, formatting, file hygiene, commit-message checks) are in
+`.pre-commit-config.yaml`, and their scripts and settings are under `.rrepo-shared/`. The pre-push
+hook runs `npm ci && npm test`.

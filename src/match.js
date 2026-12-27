@@ -1,4 +1,4 @@
-// Matching a prompt to an entry (F-147 D4): the first entry, in file order, that matches the
+// Matching a prompt to an entry: the first entry, in file order, that matches the
 // prompt and has a use left.
 
 import { SessionError } from './session.js';

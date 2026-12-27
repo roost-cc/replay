@@ -1,4 +1,4 @@
-// The one renderer (F-147 D3, "Rendering"): every string of a turn goes through Mustache, with
+// The one renderer: every string of a turn goes through Mustache, with
 // HTML escaping off.
 
 import Mustache from 'mustache';
