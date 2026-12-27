@@ -1,4 +1,4 @@
-// `replay capacity` (F-147 D9): whether the scripted agent can take a session now.
+// `replay capacity`: whether the scripted agent can take a session now.
 
 import { loadScript, ScriptError, scriptPath } from './script.js';
 

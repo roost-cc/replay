@@ -1,5 +1,5 @@
-// The one JSON Schema check (F-147 "Shared behaviour"): replay's script schema (D3) and a
-// caller's result schema (D6) both go through it.
+// The one JSON Schema check: replay's script schema and a caller's result schema both go
+// through it.
 
 import Ajv from 'ajv';
 import Ajv2019 from 'ajv/dist/2019.js';

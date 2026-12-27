@@ -1,4 +1,4 @@
-// The result (F-147 D6): check it against the caller's `--schema`, then write it as JSON to
+// The result: check it against the caller's `--schema`, then write it as JSON to
 // `--result <file>` or to stdout.
 
 import { readFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// Loading a script (F-147 D2, D3): find it, read its YAML, check it against
+// Loading a script: find it, read its YAML, check it against
 // schema/script.schema.json, and check its turns' templates and `write.from` assets.
 
 import { readFileSync, realpathSync, statSync } from 'node:fs';
@@ -8,13 +8,13 @@ import { inside } from './files.js';
 import { render } from './render.js';
 import { compile } from './schema.js';
 
-/** A bad script, or no script: the command line exits 2 for it (D1). */
+/** A bad script, or no script: the command line exits 2 for it. */
 export class ScriptError extends Error {}
 
 const checkScript = compile(JSON.parse(readFileSync(new URL('../schema/script.schema.json', import.meta.url), 'utf8')));
 
 /**
- * The script file to use: `--script` when given, else `REPLAY_SCRIPT` (D2).
+ * The script file to use: `--script` when given, else `REPLAY_SCRIPT`.
  *
  * @param {string | undefined} option the `--script` value
  * @param {NodeJS.ProcessEnv} env
@@ -78,7 +78,7 @@ export function loadScript(file) {
  *
  * @param {object[]} turns
  * @param {string} at the turns' path in the script
- * @param {string} [inRecord] the turns' path in a session record (D8): '' for an entry's turns,
+ * @param {string} [inRecord] the turns' path in a session record: '' for an entry's turns,
  *   `<ask path>/<answer>` for an ask's branch
  * @returns {Generator<[any, string, string]>} each turn, its path in the script, and its path
  *   in a session record
@@ -94,7 +94,7 @@ function* allTurns(turns, at, inRecord = '') {
 }
 
 /**
- * The turns of an entry, at any depth, by their path in a session record (D8), for example `2`
+ * The turns of an entry, at any depth, by their path in a session record, for example `2`
  * or `4/change/0`.
  *
  * @param {Script} script
@@ -106,8 +106,8 @@ export function turnsByPath(script, index) {
 }
 
 /**
- * Check that Mustache can parse every string of the turns (D3), and that every `write.from`
- * asset is a regular file inside the script's directory (D5), so that neither fails a session
+ * Check that Mustache can parse every string of the turns, and that every `write.from`
+ * asset is a regular file inside the script's directory, so that neither fails a session
  * after its first effect.
  *
  * @param {object[]} turns
@@ -134,7 +134,7 @@ function checkTurns(turns, at, scriptDir, file) {
 }
 
 /**
- * The absolute path of a `write.from` asset (D5): a regular file inside the script's directory.
+ * The absolute path of a `write.from` asset: a regular file inside the script's directory.
  * The script's load checks every asset with no match variable, and the `write` effect checks the
  * rendered asset as it copies.
  *
@@ -155,7 +155,7 @@ export function assetFile(scriptDir, from) {
 }
 
 /**
- * Refuse an entry that holds an `ask`, at any depth, for a headless session (D7): a headless
+ * Refuse an entry that holds an `ask`, at any depth, for a headless session: a headless
  * session has no terminal to ask on.
  *
  * @param {Script} script

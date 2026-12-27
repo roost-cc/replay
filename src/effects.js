@@ -1,4 +1,4 @@
-// The effects (F-147 D5): `write` creates or replaces a file in the working directory, and `run`
+// The effects: `write` creates or replaces a file in the working directory, and `run`
 // runs a command with no shell.
 
 import { spawnSync } from 'node:child_process';

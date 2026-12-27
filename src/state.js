@@ -1,4 +1,4 @@
-// The state directory (F-147 D4, "State" and "Claiming a use"; D8): the used-up counts of a
+// The state directory: the used-up counts of a
 // script's entries and the session records last across replay runs. It is the one module that
 // owns the directory.
 
@@ -37,7 +37,7 @@ export function stateRoot(env) {
 }
 
 /**
- * @typedef {object} SessionRecord a session, recorded under `--session-id` (D8)
+ * @typedef {object} SessionRecord a session, recorded under `--session-id`
  * @property {number} entry the index of the entry that the session answers
  * @property {Record<string, string | undefined>} vars the named groups of the entry's `match`
  * @property {string[]} done the paths of the finished turns, for example `2` or `4/change/0`

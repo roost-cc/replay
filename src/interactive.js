@@ -1,4 +1,4 @@
-// Interactive sessions (F-147 D7): the terminal that `say` and `ask` use. The prompt arrives on
+// Interactive sessions: the terminal that `say` and `ask` use. The prompt arrives on
 // stdin, so replay reads stdin to its end and then talks on /dev/tty.
 
 import { openSync } from 'node:fs';

@@ -1,10 +1,10 @@
-// The one turn runner (F-147 "Shared behaviour"): headless and interactive sessions, and a
+// The one turn runner: headless and interactive sessions, and a
 // resume, all run an entry's turns here. Each turn kind is one row of the dispatch table.
 
 import * as effects from './effects.js';
 import { render } from './render.js';
 
-/** A failed session: the command line exits 1 for it (D1). */
+/** A failed session: the command line exits 1 for it. */
 export class SessionError extends Error {}
 
 /**
@@ -16,7 +16,7 @@ export class SessionError extends Error {}
  *   until the answer is a choice; interactive sessions only
  * @property {string} cwd the working directory that the effects use
  * @property {NodeJS.ProcessEnv} env the environment that `run` passes to its command
- * @property {import('./state.js').SessionRecord} [record] the session's record (D8), when the
+ * @property {import('./state.js').SessionRecord} [record] the session's record, when the
  *   session has an id: the runner skips its finished turns and adds each turn it finishes
  * @property {(record: import('./state.js').SessionRecord) => void} [save] replace the stored
  *   record whole; the runner calls it after each turn
@@ -46,7 +46,7 @@ const TURNS = {
     effects.run(argv, turn.expect ?? 0, ctx);
   },
   async ask({ question, choices }, ctx, _turn, path) {
-    // A resume takes the answer that the record holds, and does not ask again (D8).
+    // A resume takes the answer that the record holds, and does not ask again.
     let answer = ctx.record?.answers[path];
     if (answer === undefined) {
       answer = await ctx.ask(question, Object.keys(choices));
@@ -56,7 +56,7 @@ const TURNS = {
       }
     }
     const outcome = await runTurns(choices[answer], ctx, `${path}/${answer}`);
-    // A branch that ends with no result or exit goes on with the turns after the ask (D7).
+    // A branch that ends with no result or exit goes on with the turns after the ask.
     return outcome.result !== undefined || outcome.exit !== undefined ? outcome : undefined;
   },
   exit(code) {
@@ -75,7 +75,7 @@ const TURNS = {
  * @param {object[]} turns
  * @param {Context} ctx
  * @param {string} [at] the path of the turns' `ask` branch (`<ask path>/<answer>`), or '' for
- *   the entry's own turns (D8, point 2)
+ *   the entry's own turns (README.md, "Sessions and resume", rule 3)
  * @returns {Promise<Outcome>} the outcome of the turn that ended the session, or `{}` when the
  *   turns ran out
  * @throws {SessionError}

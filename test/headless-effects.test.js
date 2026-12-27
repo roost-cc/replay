@@ -1,4 +1,4 @@
-// Headless sessions that carry out real effects in a temporary git repo (F-147 D5).
+// Headless sessions that carry out real effects in a temporary git repo.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
